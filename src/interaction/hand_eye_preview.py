@@ -54,11 +54,11 @@ def update_eyes(now: float, face_result, blink, gaze):
 # ============================ 2) 设备与画面 ============================
 
 
-def open_camera() -> cv2.VideoCapture:
+def open_camera(index: int = CAMERA_INDEX) -> cv2.VideoCapture:
     """打开手眼预览使用的摄像头。"""
     return open_video_camera(
-        CAMERA_INDEX, PREVIEW_WIDTH, PREVIEW_HEIGHT,
-        error_message="摄像头无法打开：请关闭占用摄像头的软件，或将 CAMERA_INDEX 改为 1。",
+        index, PREVIEW_WIDTH, PREVIEW_HEIGHT,
+        error_message=f"摄像头 {index} 无法打开：请检查占用，或通过 --camera-index 选择其他摄像头。",
     )
 
 
@@ -115,14 +115,14 @@ def render_preview(frame, face, gestures, blink_status, gaze_status, link_status
 
 def main(
     video: Path | None = None, *, serial_port: str | None = None, firmware: str | None = None,
-    gesture_model: Path = GESTURE_MODEL,
+    gesture_model: Path = GESTURE_MODEL, camera_index: int = CAMERA_INDEX,
 ) -> None:
     """对同一输入帧运行手势识别和眼动判定，再更新预览及串口。"""
     if video is not None and serial_port is not None:
         raise ValueError("录像模式使用模拟，不能同时指定串口。")
     gesture_detector = HandGestureDetector(gesture_model)
     link = WheelchairLink(serial_port, firmware=firmware)
-    capture, fps = (open_camera(), None) if video is None else open_video(video)
+    capture, fps = (open_camera(camera_index), None) if video is None else open_video(video)
     try:
         face_detector = create_face_landmarker(FACE_MODEL)
         link.open()
@@ -197,17 +197,22 @@ def cli() -> None:
     source.add_argument("--video", type=Path, help="在模拟模式下播放录像")
     source.add_argument("--keyboard", action="store_true", help="在 Windows 终端使用键盘控制，不打开摄像头")
     parser.add_argument("--serial-port", help="连接指定串口，例如 COM3")
+    parser.add_argument("--simulate", action="store_true", help="直接启动屏幕模拟，跳过串口提示")
+    parser.add_argument("--camera-index", type=int, default=CAMERA_INDEX, help="OpenCV 摄像头编号")
     parser.add_argument("--firmware", choices=PROTOCOLS, help="固件协议，指定串口时默认 motor-test")
     parser.add_argument("--gesture-model", type=Path, default=GESTURE_MODEL, help="手势模型 best.onnx 的路径")
     args = parser.parse_args()
-    if args.video is not None and args.serial_port is not None:
-        parser.error("录像模式使用模拟，不能同时指定串口。")
+    if args.camera_index < 0:
+        parser.error("摄像头编号必须为非负整数。")
+    if (args.video is not None or args.simulate) and args.serial_port is not None:
+        parser.error("模拟与录像模式不能同时指定串口。")
 
-    serial_port = None if args.video is not None else select_serial_port(args.serial_port, firmware=args.firmware)
+    serial_port = None if args.video is not None or args.simulate else select_serial_port(args.serial_port, firmware=args.firmware)
     if args.keyboard:
         keyboard_serial.main(serial_port, firmware=args.firmware)
     else:
-        main(args.video, serial_port=serial_port, firmware=args.firmware, gesture_model=args.gesture_model)
+        main(args.video, serial_port=serial_port, firmware=args.firmware, gesture_model=args.gesture_model,
+             camera_index=args.camera_index)
 
 
 if __name__ == "__main__":

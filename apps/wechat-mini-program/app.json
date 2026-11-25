@@ -1,0 +1,66 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/login/login",
+    "pages/register/register",
+    "pages/monitor/monitor",
+    "pages/settings/settings",
+    "pages/emergency/emergency",
+    "pages/geofence/geofence",
+    "pages/geofence/add",
+    "pages/weather/weather",
+    "pages/battery/battery",
+    "pages/route/route",
+    "pages/route-planning/route-planning",
+    "pages/edit-profile/edit-profile",
+    "pages/geofence/detail"
+  ],
+  "window": {
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#0078D7",
+    "navigationBarTitleText": "智能轮椅助手",
+    "navigationBarTextStyle": "white"
+  },
+  "tabBar": {
+    "color": "#8a8a8a",
+    "selectedColor": "#0078D7",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "首页",
+        "iconPath": "images/home.png",
+        "selectedIconPath": "images/home-active.png"
+      },
+      {
+        "pagePath": "pages/monitor/monitor",
+        "text": "监控",
+        "iconPath": "images/monitor.png",
+        "selectedIconPath": "images/monitor-active.png"
+      },
+      {
+        "pagePath": "pages/emergency/emergency",
+        "text": "紧急",
+        "iconPath": "images/emergency.png",
+        "selectedIconPath": "images/emergency-active.png"
+      },
+      {
+        "pagePath": "pages/settings/settings",
+        "text": "设置",
+        "iconPath": "images/settings.png",
+        "selectedIconPath": "images/settings-active.png"
+      }
+    ]
+  },
+  "permission": {
+    "scope.userLocation": {
+      "desc": "您的位置信息将用于智能轮椅定位功能"
+    }
+  },
+  "requiredBackgroundModes": [
+    "location"
+  ],
+  "usingComponents": {},
+  "sitemapLocation": "sitemap.json"
+}

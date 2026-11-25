@@ -1,0 +1,83 @@
+<!--monitor.wxml-->
+<view class="container">
+  <!-- 地图区域 -->
+  <view class="map-container">
+    <map id="wheelchairMap"
+      class="map"
+      latitude="{{latitude}}"
+      longitude="{{longitude}}"
+      scale="{{scale}}"
+      markers="{{markers}}"
+      polyline="{{polyline}}"
+      show-location="{{showLocation}}">
+    </map>
+  </view>
+
+  <!-- 地图控制按钮 -->
+  <view class="map-controls">
+    <view class="control-btn" bindtap="zoomIn">
+      <text class="control-icon">+</text>
+    </view>
+    <view class="control-btn" bindtap="zoomOut">
+      <text class="control-icon">-</text>
+    </view>
+    <view class="control-btn" bindtap="moveToLocation">
+      <text class="control-icon">⊙</text>
+    </view>
+  </view>
+
+  <!-- 连接状态指示器 -->
+  <view class="connection-status {{connectStatus}}">
+    <text class="status-dot"></text>
+    <text class="status-text">模拟监控 · 轮椅未连接</text>
+    <text class="connected-time" wx:if="{{connectStatus === 'connected'}}">{{connectedTime}}</text>
+  </view>
+
+  <!-- 状态卡片 -->
+  <view class="status-card {{batteryPercentage <= lowBatteryThreshold ? 'low-battery-alert' : ''}}">
+    <view class="status-header">
+      <text class="status-title">轮椅状态</text>
+      <text class="status-indicator status-{{status}}">{{status === 'normal' ? '正常' : status === 'warning' ? '注意' : '警告'}}</text>
+    </view>
+
+    <view class="status-details">
+      <view class="status-row" bindtap="onLocationClick">
+        <text class="status-label">当前位置</text>
+        <text class="status-value">{{address}}</text>
+      </view>
+
+      <view class="status-row">
+        <text class="status-label">电池电量</text>
+        <view class="battery-indicator">
+          <progress percent="{{batteryPercentage}}" stroke-width="3" color="{{batteryColor}}" />
+          <text class="status-value {{batteryStatus === 'low' ? 'low-battery-text' : ''}}">{{batteryPercentage}}%</text>
+        </view>
+      </view>
+
+      <view class="status-row">
+        <text class="status-label">当前速度</text>
+        <text class="status-value">{{currentSpeed}} km/h</text>
+      </view>
+
+      <view class="status-row">
+        <text class="status-label">预计续航</text>
+        <text class="status-value">{{estimatedRange}}</text>
+      </view>
+
+      <view class="status-row">
+        <text class="status-label">行驶距离</text>
+        <text class="status-value">{{totalDistance}} 千米</text>
+      </view>
+
+      <view class="status-row">
+        <text class="status-label">上次更新</text>
+        <text class="status-value">{{lastUpdate}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 紧急按钮 -->
+  <view class="emergency-btn" bindtap="emergencyCall">
+    <text class="emergency-text">紧急求助</text>
+  </view>
+</view>

@@ -33,8 +33,8 @@ def test_visual_cli_uses_selected_output_mode(monkeypatch, entry, answers, expec
 
     entry.cli()
 
-    model_option = {"gesture_model": demo.GESTURE_MODEL} if entry is demo else {}
-    run.assert_called_once_with(None, serial_port=expected_port, firmware=None, **model_option)
+    options = {"gesture_model": demo.GESTURE_MODEL, "camera_index": demo.CAMERA_INDEX} if entry is demo else {}
+    run.assert_called_once_with(None, serial_port=expected_port, firmware=None, **options)
 
 
 @pytest.mark.parametrize("entry", [demo, gaze_demo])
@@ -53,9 +53,21 @@ def test_visual_cli_skips_menu_when_mode_is_already_known(monkeypatch, entry, op
 
     entry.cli()
 
-    model_option = {"gesture_model": demo.GESTURE_MODEL} if entry is demo else {}
-    run.assert_called_once_with(video, serial_port=port, firmware=None, **model_option)
+    expected = {"gesture_model": demo.GESTURE_MODEL, "camera_index": demo.CAMERA_INDEX} if entry is demo else {}
+    run.assert_called_once_with(video, serial_port=port, firmware=None, **expected)
     prompt.assert_not_called()
+
+
+def test_hand_eye_cli_accepts_configured_camera_in_simulation(monkeypatch):
+    run = Mock()
+    select_port = Mock(side_effect=AssertionError("显式模拟模式不应询问串口"))
+    monkeypatch.setattr(demo, "main", run)
+    monkeypatch.setattr(demo, "select_serial_port", select_port)
+    monkeypatch.setattr(sys, "argv", [demo.__file__, "--simulate", "--camera-index", "2"])
+
+    demo.cli()
+
+    run.assert_called_once_with(None, serial_port=None, firmware=None, gesture_model=demo.GESTURE_MODEL, camera_index=2)
 
 
 def test_keyboard_cli_uses_selected_port_and_firmware(monkeypatch):
@@ -163,10 +175,11 @@ def test_live_preview_sends_confirmed_direction_and_processes_stop_key(monkeypat
     port = FakeSerial()
     link = demo.WheelchairLink("COM9", firmware=firmware, port_factory=lambda *args, **kwargs: port)
     open_transport = Mock(return_value=link)
+    camera_for_index = Mock(return_value=capture)
     displayed = Mock(return_value=frame)
     monkeypatch.setattr(capture, "read", read_at_recorded_rate)
     monkeypatch.setattr(demo, "time", clock)
-    monkeypatch.setattr(demo, "open_camera", lambda: capture)
+    monkeypatch.setattr(demo, "open_camera", camera_for_index)
     monkeypatch.setattr(demo, "create_face_landmarker", Mock(return_value=face_detector))
     monkeypatch.setattr(demo, "HandGestureDetector", Mock(return_value=gesture_detector))
     monkeypatch.setattr(demo, "WheelchairLink", open_transport)
@@ -174,9 +187,10 @@ def test_live_preview_sends_confirmed_direction_and_processes_stop_key(monkeypat
     # S 和 Q 都应在上一次按键不到 0.25 秒时响应。
     simulate_window(monkeypatch, [-1] * (len(landmarks) - 3) + [ord("X"), ord("S"), ord("Q")])
 
-    demo.main(serial_port="COM9", firmware=firmware)
+    demo.main(serial_port="COM9", firmware=firmware, camera_index=2)
 
     open_transport.assert_called_once_with("COM9", firmware=firmware)
+    camera_for_index.assert_called_once_with(2)
     assert displayed.call_args_list[len(before_blink) - 1].args[4].state == "等待眨眼"
     confirmed = displayed.call_args_list[-2].args[4]
     assert (confirmed.state, confirmed.active) == ("确认成功", "前进")
