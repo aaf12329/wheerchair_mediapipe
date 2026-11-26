@@ -1,6 +1,6 @@
 # EyeWheelchairProject 开发与代码规范
 
-本文件适用于本仓库的 Python 视觉交互代码、Arduino 固件、测试和项目文档，供开发者与 AI 编码助手共同参考。
+本文件说明本仓库的 Python 视觉与服务代码、主控固件、测试和文档约定，供开发者与 AI 编码助手共同参考。各端启动方式和配置见[部署指南](../deploy/README.md)。
 代码标准参考《工程架构规范》《Python 代码规范》及《提交与协作规范》的通用工程条款，并按本项目实际结构裁剪。
 不引入参考资料中的个人画像、个人协作偏好、机器路径、磁盘报备制度或单人仓库流程。
 
@@ -18,18 +18,23 @@
 
 | 路径 | 职责 |
 |---|---|
+| `apps/wechat-mini-program/` | 微信页面与 Java 账号客户端 |
+| `apps/accounts/` | Spring Boot 账号服务，使用 MySQL |
+| `src/server.py`、`src/web_auth.py` | Flask 设备 HTTP 接口、指令记录、网页会话与 Java 账号请求 |
+| `src/templates/`、`src/static/` | 网页模板与浏览器端资源 |
 | `src/camera/` | 摄像头与录像输入、摄像头预览和保存 |
 | `src/vision/` | MediaPipe 检测器、ONNX 手势分类、帧预处理、眼部指标和关键点绘制 |
 | `src/interaction/` | 预览入口、`*_state.py` 状态机、键盘和方向下发 |
 | `src/hardware/` | 输出模式、串口协议、心跳、电池状态与低电锁 |
 | `src/common/` | 公共路径、窗口、按键去抖和中文字体 |
-| `firmware/` | Arduino 控制器固件 |
+| `firmware/` | Arduino 与 STM32F103C8T6 控制器固件 |
+| `deploy/` | 启动器、配置示例和依赖清单 |
 | `tests/` | 离线行为验证与模型/渲染冒烟测试 |
 | `models/` | 运行所需模型 |
 | `data/` | 录像、截图及实验输出 |
 | `Related_materials/` | 参考固件与项目资料 |
 
-默认实际发送使用 `firmware/eye_gesture_control/ardino_demo/ardino_demo.ino` 的 `motor-test` 协议。修订版固件位于 `firmware/wheelchair_controller/`，通过 `--firmware wheelchair` 选择。修改 Arduino 草图时保持文件夹与 `.ino` 同名。
+直接启动视觉脚本并指定串口时，默认使用 `firmware/eye_gesture_control/ardino_demo/ardino_demo.ino` 的 `motor-test` 协议。修订版 Arduino 和 STM32 使用 `wheelchair` 协议，也是部署启动器的默认串口协议。修改 Arduino 草图时保持文件夹与 `.ino` 同名。
 
 ## 3. 分层与调用关系
 

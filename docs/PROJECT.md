@@ -1,6 +1,12 @@
-# EyeWheelchairProject — 分支概览 / Branch Overview
+# 项目与分支沿革 / Project and branch history
 
-## 项目状态：暂时封存 / Project status: temporarily shelved
+## 当前代码 / Current code
+
+本仓库的 `chen/main` 从 MediaPipe 基线 `main` 建立，现已纳入小程序、Java/MySQL 账号、Flask 网页与设备服务、视觉程序和 STM32 主控源码。运行位置和调用关系见[代码结构](../README.md#代码结构--code-structure)，配置、启动和验证状态见[部署指南](../deploy/README.md)。
+
+This repository's `chen/main` builds on the MediaPipe `main` branch and includes the mini-program, Java/MySQL accounts, Flask web and device services, vision demos, and STM32 controller source. See the [code structure](../README.md#代码结构--code-structure) and the [deployment guide](../deploy/README.md) for runtime locations, configuration, and verification status.
+
+## 原项目封存记录 / Original project shelving record
 
 **2026-10-18，项目组决定整体暂时封存本项目。** 经项目组自评，目前整体技术与工程能力尚未达到本项目要求，暂不具备继续推进、完成充分验证并负责任交付该项目的能力与条件。现阶段停止主动开发和交付推进，保留现有代码、模型、实验结果与文档，作为学习和后续复盘资料。待团队能力与验证条件达到要求后，再评估是否恢复。
 
@@ -20,7 +26,7 @@
 
 An eye-controlled wheelchair prototype using a USB camera for gaze selection and blink confirmation. Screen simulation is the default; the serial layer and Arduino firmware are implemented, with hardware integration and bench verification still pending.
 
-## 分支结构及简述 / Branch Structure and Summary
+## 原仓库分支 / Original repository branches
 
 以下为 **2026-10-12 核对远端后的分支状态**。树形图表示协作分工，各分支的实际差异见下表。
 
@@ -39,9 +45,9 @@ EyeWheelchairProject
 | `huang` | 与主干采用相同的 MediaPipe 检测链路，供组员独立开发。 / Contributor branch using the same MediaPipe detection pipeline as main. | 落后 `main` 2 个提交，无独有提交；尚未包含主干最新的 README 同步与固件目录调整。 / 2 commits behind main, with no unique commits; missing the latest README update and firmware folder changes. |
 | `chen` | 新增 `src/common/` 公共模块、YuNet + YOLO 眼动后端；眨眼/视线预览支持 YOLO 与 MediaPipe 同帧对比及逐帧 CSV；确认演示使用 YOLO，并补充接线与交接资料。 / Shared utilities, YuNet + YOLO backend, YOLO/MediaPipe comparison with per-frame CSV in blink/gaze previews, a YOLO confirmation demo, and wiring/handover notes. | 有 12 个独有提交，同时缺少 `main` 的 2 个独有提交，尚未合并；固件仍采用旧路径。 / 12 unique commits and missing 2 main-only commits; not merged, with firmware still at the old paths. |
 
-上表是原项目的历史记录。下文的目录、依赖和运行方法适用于本仓库的 **`chen/main`**。眼动使用 MediaPipe，手眼预览另外运行 ONNX 手势模型。
+下文保留视觉程序、Arduino 固件及早期协作记录。眼动使用 MediaPipe，手眼预览另外运行 ONNX 手势模型。当前完整目录和启动方式见根目录 README。
 
-The table records the original project's branches. The sections below describe this repository's **`chen/main`**. Eye tracking uses MediaPipe, and the hand-eye preview also runs an ONNX gesture model.
+The sections below retain the vision, Arduino, and early collaboration notes. Eye tracking uses MediaPipe, and the hand-eye preview also runs an ONNX gesture model. The root README documents the current layout and entry points.
 
 README 有中文版本和英文版本，中文在上，英文在下；协作流程见 [GIT_GUIDE.md](GIT_GUIDE.md)，开发与代码规范见 [Agent.md](Agent.md)。
 The Chinese version appears first, followed by the English version; see [GIT_GUIDE.md](GIT_GUIDE.md) for the collaboration workflow and [Agent.md](Agent.md) for development and code standards.
@@ -115,7 +121,7 @@ wheerchair_mediapipe/
 
 各演示入口可独立运行。手眼预览复用 MediaPipe 人脸检测器、眨眼与视线状态机、录像输入，并用 ONNX 输出手势分类。它与第 5 步演示共用方向下发逻辑，默认以屏幕模拟运行。
 
-## 协作与分支（2026-09-30 起）
+## 原项目协作与分支（2026-09-30 记录）
 
 多人协作启动，分支规则如下：
 
@@ -329,7 +335,7 @@ Python 端的串口输出层也已落地：`src/hardware/serial_link.py`
 
 1. **退出行为**。Windows 上销毁 MediaPipe 检测器曾出现长时间阻塞，`mediapipe_video.py` 保留检测器引用，由系统在进程退出时回收。
 2. **`camera_preview.py` 实机验证待完成**。离线测试覆盖预览流程、录像写入和截图保存。
-3. **依赖未锁版本**：`requirements.md` 里没有写版本号，换机器或升级可能踩到 API 变化。
+3. 视觉依赖在 [requirements-vision.txt](../deploy/requirements-vision.txt) 中列出，升级可能遇到 API 变化。
    当前开发环境实测为 mediapipe 1.0.1 + opencv 5.0.0，交付前建议锁定版本。
 4. **左右镜像约定**：交互类脚本对画面做了水平镜像（`cv2.flip`），让屏幕里的"左/右"与使用者的体感一致；
    `camera_preview.py` 不做镜像，所以它录下来的视频是"对面看你"的视角，与截图视角相反。
@@ -416,7 +422,7 @@ wheerchair_mediapipe/
 
 Each demo has a standalone entry point. The hand and eye preview reuses the face and hand detectors, the blink and gaze state machines, and video input. It shares direction output with the step 5 demo. Both default to on-screen simulation.
 
-## Collaboration and Branches (since 2026-09-30)
+## Original collaboration and branches (2026-09-30 record)
 
 Multi-contributor collaboration has started, with the following branch rules:
 
@@ -576,7 +582,7 @@ The terminal prints every successful write, including heartbeats and battery que
 
 1. Destroying a MediaPipe landmarker on Windows previously caused a long delay. `mediapipe_video.py` retains references so the system reclaims them when the process exits.
 2. Live camera verification of `camera_preview.py` is pending. Offline tests cover the preview flow, recording, and snapshot capture.
-3. **Dependencies are not version-locked**: `requirements.md` lists no version numbers, so another machine or an upgrade may hit API changes. The development environment measures mediapipe 1.0.1 + opencv 5.0.0; lock the versions before delivery.
+3. Vision dependencies are listed in [requirements-vision.txt](../deploy/requirements-vision.txt). Upgrades may introduce API changes.
 4. **Left-right mirror convention**: interaction scripts mirror the image horizontally (`cv2.flip`) so that "left/right" on the screen matches the user's felt left/right; `camera_preview.py` does not mirror, so recorded video is from the "person facing you" perspective — the opposite of the snapshots. If left/right turns out reversed on the real device, press `I` to invert.
 5. Window titles use English. Pillow and system fonts render the Chinese status text inside the window.
 6. `preview_ui.py` tries `msyh.ttc → simhei.ttf → arial.ttf` and caches the selected font. The camera and standalone landmark previews use English.

@@ -1,5 +1,7 @@
 # 部署与配置 / Deployment and configuration
 
+以下命令均在 [`chen/main` 源码](https://github.com/aaf12329/wheerchair_mediapipe/tree/chen/main) 的仓库根目录执行。模块职责与调用关系见[根目录代码结构](../README.md#代码结构--code-structure)。
+
 ## 每一端在哪里跑
 
 | 运行位置 | 源码或组件 | 启动入口 | 职责 |
@@ -25,13 +27,13 @@
 
 ## 统一配置文件
 
-先在仓库根目录生成本地配置。命令会生成 MySQL 应用密码、Java JWT 签名密钥和 Flask 会话密钥，已有同名文件时会退出。
+使用 Python 3.10 或以上版本。如果 Windows 上已有 `mul_pro` Conda 环境，先运行 `conda activate mul_pro`。以下命令生成本地配置，其中包含 MySQL 应用密码、Java JWT 签名密钥和 Flask 会话密钥，已有同名文件时会退出。
 
 ```powershell
 python deploy/run.py init
 ```
 
-之后只编辑 `deploy/settings.local.json`。字段和默认值见 [settings.example.json](settings.example.json)。多主机部署时，每台主机可以使用各自的本地文件，通过 `python deploy/run.py --config <文件路径> <组件>` 指定。
+站点、数据库和台架参数写在 `deploy/settings.local.json`。字段和默认值见 [settings.example.json](settings.example.json)。多主机部署时，每台主机可以使用各自的本地文件，通过 `python deploy/run.py --config <文件路径> <组件>` 指定。
 
 | 配置段 | 需要配置什么 |
 |---|---|
@@ -47,7 +49,7 @@ python deploy/run.py init
 
 ## 本机跑通账号和网页
 
-准备 Python 3.10+、MySQL 8、Maven 和 JDK。Java 服务使用 JDK 8 构建和验证过。电脑上有多个 JDK 或 Maven 没有加到 PATH 时，设置 `accounts.java_home` 和 `accounts.maven`。
+准备 Python 3.10+、MySQL 8、Maven 和 JDK。Java 服务使用 JDK 8 构建和验证过。电脑上有多个 JDK 或 Maven 没有加到 PATH 时，设置 `accounts.java_home` 和 `accounts.maven`。先按上节初始化本地配置，确认 MySQL 已运行，并核对 `mysql` 配置段。
 
 ```powershell
 python -m pip install -r deploy/requirements-web.txt
@@ -69,16 +71,43 @@ python deploy/run.py web
 
 打开 `http://127.0.0.1:5000/`。 `/ping` 检查 Flask 是否运行。要用浏览器从开发电脑访问同配置的云端回环服务，可以用 SSH 转发，例如 `ssh -NT -L 127.0.0.1:5001:127.0.0.1:5000 user@server`，然后打开 `http://localhost:5001/`。
 
-## 开发者预览、视觉和固件
+## 小程序预览
+
+启动 Java 账号服务后，从仓库根目录生成微信开发者工具配置。
 
 ```powershell
 python deploy/run.py mini-program
+```
+
+在微信开发者工具里选择「导入项目」，目录选 `apps/wechat-mini-program/`。编译后可以注册测试账号，也可以用同一套 Java/MySQL 中已有的网页账号登录。游客 AppID 与回环地址用于本机开发预览。手机真机预览需要填写正式 AppID 和手机能访问的 HTTPS 账号服务地址，并在微信后台配置请求合法域名。微信授权登录、旧版云函数和短信发送尚未接入。
+
+## 设备服务与指令记录
+
+```powershell
+python deploy/run.py device
+Invoke-RestMethod http://127.0.0.1:9600/ping
+Invoke-RestMethod http://127.0.0.1:9600/api/status
+```
+
+默认通过回环地址用模拟串口联调。轮椅侧 Flask 兼容 `POST /api/control` 传入 `{"action":"FORWARD"}`，以及 `POST /wheelchair/control` 传入 `{"command":2}`。约 0.7 秒未收到新的运动指令时会尝试停止。`GET /api/battery` 在收到主控回报后提供电量和电压，`GET /api/location` 当前返回 GPS 已禁用。
+
+台架联调使用 `hardware.serial_port` 和 `hardware.serial_protocol`（设备端用 `wheelchair`）。监听局域网地址并启用实物串口时须设置 `device.allowed_client_ip`。控制接口与网页登录会话独立，使用局域网或本机台架联调。
+
+网页的 `GET /api/command-history` 需要登录。它返回当前 Flask 进程内最近 100 条已接受的控制请求和超时自动停车，包含来源和模拟标记。网页与设备进程各自保存记录，重启后清空。
+
+## 视觉与固件
+
+```powershell
 python -m pip install -r deploy/requirements-vision.txt
 python deploy/run.py vision
 python deploy/run.py stm32
 ```
 
-小程序预览由 Java 和 MySQL 处理账号。旧版微信云函数、微信授权登录和短信发送未接到这套部署包。STM32 编译需要 PlatformIO，默认输出在 `firmware/stm32_wheelchair/.pio/build/<环境>/firmware.bin`。使用这份产物烧录才能保留本地配置中的 ADC 和电机极性设置。接线和台架验证见 [STM32 说明](../firmware/stm32_wheelchair/README.md)。
+STM32 编译需要 PlatformIO，默认输出在 `firmware/stm32_wheelchair/.pio/build/<环境>/firmware.bin`。产物包含本地配置中的 ADC 和电机极性设置。接线和台架验证见 [STM32 说明](../firmware/stm32_wheelchair/README.md)。
+
+## 验证状态
+
+部署整理时已验证 Java/MySQL 的账号注册与登录、小程序账号请求、网页登录与设备服务模拟启动。STM32 的 `stm32f103c8_bench` 和 `stm32f103c8_motor_fixture` 两个环境均通过编译。小程序真机预览、STM32 烧录和实际电机与制动测试待验证。
 
 ## English quick start
 

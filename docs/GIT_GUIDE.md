@@ -29,18 +29,18 @@ git pull
 
 | 分支 | 谁用 | 规则 |
 |---|---|---|
-| `main` | 所有者维护 | **组员不要直接 push**,由所有者合并 |
-| `huang` / `chen` | 各自的开发分支 | 每人只推自己的分支,干完活合并进 main |
+| `main` | MediaPipe 基线 | 由仓库所有者维护和合并 |
+| `chen/main` | Chen 开发主线，含小程序、服务和 STM32 工程 | 推送由仓库所有者执行 |
 
 ```bash
-# 切到自己名下的分支(第一次,本地会自动跟踪远程同名分支)
-git switch huang          # 或 chen
+# 切到 Chen 开发分支
+git switch chen/main
 
 # 看看当前在哪个分支、本地有哪些分支
 git branch -a
 ```
 
-> 原则:**一人一分支,只推自己分支**。main 坏了所有人都停摆,所以合并由所有者把关。
+早期的 `huang` 和 `chen` 见[原仓库分支记录](PROJECT.md#原仓库分支--original-repository-branches)。
 
 ## 3. 日常循环(每天就是这一套)
 
@@ -49,22 +49,19 @@ git status                    # ① 看改了什么(红=未跟踪/删除,绿=待
 git add 文件名                 # ② 挑要提交的文件(add . = 全部,慎用)
 git commit                    # ③ 提交(信息怎么写见第 4 节)
 git pull                      # ④ 拉别人的更新(在 main 上时尤其重要)
-git push                      # ⑤ 推到自己分支
 ```
 
 建议**小步提交**:一个逻辑单元一次 commit,别攒三天一起提。
 
-### 关于 push:只推"当前所在分支" ★
+### 所有者推送
 
-`git push` 不带参数**只推当前所在的分支**,而且只推已经 commit 的历史
-(改了文件没 commit,push 完远程也不会有)。几种写法的区别:
+先用 `git remote -v` 和 `git status --short --branch` 确认 fork 和当前分支。从上面的克隆命令取得仓库时，`origin` 指向 fork。如果本地把 fork 命名为 `fork`，用对应的远程名。
 
-| 命令 | 推什么 |
-|---|---|
-| `git push` | 只推**当前分支**(前提:这个分支已经用 `-u` 设过上游) |
-| `git push -u origin huang` | 第一次推自己的分支;`-u` 设上游,之后光 `git push` 就行 |
-| `git push origin main huang chen` | 一条命令指定推多个分支(所有者合并时用) |
-| `git push --all origin` | 本地所有分支一次全推(慎用,先 `git branch -a` 确认都有什么) |
+```bash
+git push origin chen/main:chen/main
+```
+
+该命令将本地 `chen/main` 的提交更新到 fork 的同名分支。未提交的文件改动仍保留在本地。
 
 ## 4. 提交信息怎么写 ★(中英双语,本仓库格式)
 
@@ -82,7 +79,8 @@ EN:Add serial output layer and restyled UI (simulated by default); README update
 - 密钥、API key、`.env` 等凭据文件
 - `myvenv/` 等虚拟环境目录(已被 .gitignore 挡住,别硬塞)
 - `__pycache__/` 等缓存与生成物
-- 大体积原始数据/视频/模型(先在群里问,再决定放哪)
+- 大体积原始数据、视频和训练中间产物。仓库已有的 `.task` 模型和 `models/gesture_best.onnx` 随源码管理。
+- `deploy/settings.local.json` 和启动器生成的小程序本地配置
 
 > 不确定要不要提交?看 `.gitignore`,或者直接问。
 
@@ -98,9 +96,8 @@ git reset --soft HEAD~1
 # 看提交历史(图形化分支线)
 git log --oneline --graph --all -15
 
-# push 被拒(远程有新提交)→ 先拉再推
+# 远程有新提交时先获取更新并解决冲突，再按上节推送
 git pull
-git push
 
 # 拉取时提示冲突:打开冲突文件,找 <<<<<<< 标记,手动改完保留正确内容后
 git add 文件名
@@ -119,8 +116,7 @@ git commit
 | 看历史 | `git log --oneline --graph --all -15` |
 | 切分支 | `git switch 分支名` |
 | 新建并切换 | `git switch -c 新分支名` |
-| 把 main 最新合进自己分支 | `git switch huang && git merge main` |
-| 推自己分支(第一次,设上游) | `git push -u origin huang` |
-| 日常推送(已设过上游) | `git push` |
+| 查看远程地址与上游分支 | `git remote -v` / `git branch -vv` |
+| 推送 Chen 开发分支（所有者） | `git push origin chen/main:chen/main`（确认 `origin` 指向 fork） |
 | 撤销最近一次 commit(保留改动) | `git reset --soft HEAD~1` |
 | 丢弃某文件未提交的改动 | `git restore 文件名` |
