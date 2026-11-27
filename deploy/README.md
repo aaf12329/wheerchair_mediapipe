@@ -6,7 +6,7 @@
 
 | 运行位置 | 源码或组件 | 启动入口 | 职责 |
 |---|---|---|---|
-| 微信开发者工具、手机微信 | [小程序 JS / WXML / WXSS](../apps/wechat-mini-program/) | `python deploy/run.py mini-program` 后导入该目录 | 注册、登录和资料走 Java。设备、天气和路线使用本地演示数据。 |
+| 微信开发者工具、手机微信 | [小程序 JS / WXML / WXSS](../apps/wechat-mini-program/) | `python deploy/run.py mini-program` 后导入该目录 | 账号走 Java。地图、天气、手机定位和设备连接按配置启用，默认演示。 |
 | 手机或电脑浏览器 | [Flask 网页模板和 JS](../src/templates/) · [静态资源](../src/static/) | 浏览器打开 Flask 网页地址 | 登录后查看状态和指令记录，使用围栏预览、联系人等网页功能。 |
 | 云服务器或开发电脑 | [Flask · Python](../src/server.py) | `python deploy/run.py web`，默认 `127.0.0.1:5000` | 提供网页、会话和模拟监控。登录和注册转给 Java。 |
 | 云服务器或开发电脑 | [Spring Boot · Java](../apps/accounts/) | `accounts-build` 后运行 `accounts`，默认 `127.0.0.1:8080/api` | 处理账号注册、密码验证、JWT 和资料，使用 MySQL 保存数据。 |
@@ -38,10 +38,11 @@ python deploy/run.py init
 | 配置段 | 需要配置什么 |
 |---|---|
 | `mysql` | 主机、端口、数据库名、应用账号和密码、SSL 模式。 `client` 可填 `mysql` 可执行文件路径，`account_host` 是 MySQL 用户名后的主机规则。 |
-| `accounts` | Java 监听地址、端口、JWT 密钥和有效期、Maven 路径、`java_home`。本地演示账号可选，启用时账号服务须监听回环。 |
+| `accounts` | Java 监听地址、端口、JWT 密钥和有效期、Maven 路径、`java_home`。微信登录使用可选的 `wechat_app_secret`。本地演示账号启用时，账号服务须监听回环。 |
 | `web` | Flask 网页监听地址、端口、会话密钥、Java 账号服务 URL。URL 留空时由 `accounts` 推导。 |
 | `device` | 轮椅端 HTTP 地址和端口、允许发指令的客户端 IP。真串口监听局域网地址时必须填写客户端 IP。 |
-| `mini_program` | AppID、账号服务 URL、开发者工具域名校验。默认游客预览使用本地 Java；真机使用微信后台已配置的 HTTPS 合法域名。 |
+| `mini_program` | AppID、账号服务、地图天气代理和设备的 URL，以及各功能开关。默认游客预览使用本地 Java，真机使用微信后台已配置的 HTTPS 合法域名。 |
+| `mobile_services` | Flask 持有的腾讯地图 Key、路线模式、心知天气 Key 和默认天气城市。 |
 | `vision` | 摄像头编号、可选录像和手势 ONNX 路径。路径留空时使用指定摄像头和仓库里的模型。录像始终用模拟模式。 |
 | `hardware` | 串口号和协议、STM32 环境、ADC 参考电压、分压比、左右电机极性。串口留空时用模拟。默认 STM32 台架环境关闭电机输出。 |
 
@@ -79,7 +80,17 @@ python deploy/run.py web
 python deploy/run.py mini-program
 ```
 
-在微信开发者工具里选择「导入项目」，目录选 `apps/wechat-mini-program/`。编译后可以注册测试账号，也可以用同一套 Java/MySQL 中已有的网页账号登录。游客 AppID 与回环地址用于本机开发预览。手机真机预览需要填写正式 AppID 和手机能访问的 HTTPS 账号服务地址，并在微信后台配置请求合法域名。微信授权登录、旧版云函数和短信发送尚未接入。
+在微信开发者工具里选择「导入项目」，目录选 `apps/wechat-mini-program/`。编译后可以注册测试账号，也可以用同一套 Java/MySQL 中已有的网页账号登录。游客 AppID 与回环地址用于本机开发预览。手机真机预览需要填写正式 AppID，并在微信后台配置各已启用服务对应的 HTTPS 请求合法域名。
+
+| 功能 | 怎样启用 |
+|---|---|
+| 地图和路线 | 启动 Flask 的 `web` 配置，填写服务端 `mobile_services.tencent_map_key`，小程序设 `map_api: true`，将 `services_url` 指向这个 Flask。默认算步行路线，设 `route_mode: "driving"` 可用原版的驾车模式。两种路线都按地图供应商的道路数据生成。 |
+| 天气实况与预警 | 填写服务端 `mobile_services.seniverse_key`，小程序设 `weather_api: true`，共用 `services_url`。未启用手机定位或用户未授权时查 `weather_location`。湿度、风力和预警取决于心知天气接口权限。 |
+| 手机定位与轨迹 | 设置 `phone_location: true`，在微信管理后台开通对应位置接口并按需授权。监控页可开启前台手机轨迹记录，轨迹留在页面内存。电子围栏同样用手机位置。 |
+| 设备查询与按钮 | `device_url` 指向轮椅侧 Flask `device` 服务。开发联调可先用模拟设备，例如本机 `http://127.0.0.1:9600`。设备配置和接口见下节。 |
+| 微信一键登录 | 填正式 `mini_program.app_id`，在 Java 主机填 `accounts.wechat_app_secret`，小程序设 `wechat_login: true`。Java 用微信登录凭证查身份，并把账号写入现有 MySQL。 |
+
+修改配置后重启对应服务，再运行 `python deploy/run.py mini-program` 生成小程序配置并重新编译。腾讯地图、心知天气的 Key 与微信 AppSecret 只配置在服务主机。紧急联系人拨号使用微信原生拨号界面。发送位置、发送求助消息和短信验证码仍是原版演示或原型。
 
 ## 设备服务与指令记录
 
@@ -91,7 +102,7 @@ Invoke-RestMethod http://127.0.0.1:9600/api/status
 
 默认通过回环地址用模拟串口联调。轮椅侧 Flask 兼容 `POST /api/control` 传入 `{"action":"FORWARD"}`，以及 `POST /wheelchair/control` 传入 `{"command":2}`。约 0.7 秒未收到新的运动指令时会尝试停止。`GET /api/battery` 在收到主控回报后提供电量和电压，`GET /api/location` 当前返回 GPS 已禁用。
 
-台架联调使用 `hardware.serial_port` 和 `hardware.serial_protocol`（设备端用 `wheelchair`）。监听局域网地址并启用实物串口时须设置 `device.allowed_client_ip`。控制接口与网页登录会话独立，使用局域网或本机台架联调。
+台架联调使用 `hardware.serial_port` 和 `hardware.serial_protocol`（设备端用 `wheelchair`）。监听局域网地址并启用实物串口时须设置 `device.allowed_client_ip`。控制接口与网页登录会话独立，供局域网或本机台架联调。小程序每次点击发送一条控制请求。
 
 网页的 `GET /api/command-history` 需要登录。它返回当前 Flask 进程内最近 100 条已接受的控制请求和超时自动停车，包含来源和模拟标记。网页与设备进程各自保存记录，重启后清空。
 

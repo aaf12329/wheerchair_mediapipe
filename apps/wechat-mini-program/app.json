@@ -55,11 +55,14 @@
   },
   "permission": {
     "scope.userLocation": {
-      "desc": "您的位置信息将用于智能轮椅定位功能"
+      "desc": "手机位置用于地图选点、路线规划、天气查询及前台轨迹记录"
     }
   },
-  "requiredBackgroundModes": [
-    "location"
+  "requiredPrivateInfos": [
+    "getLocation",
+    "chooseLocation",
+    "startLocationUpdate",
+    "onLocationChange"
   ],
   "usingComponents": {},
   "sitemapLocation": "sitemap.json"

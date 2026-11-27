@@ -1,4 +1,5 @@
-const app = getApp()
+const { weatherApi } = require('../../runtime.config');
+const weatherService = require('../../utils/weatherService');
 
 Page({
   data: {
@@ -27,11 +28,6 @@ Page({
       wind_scale: '--',
       pressure: '--'
     }
-  },
-
-  onLoad: function() {
-    // 检查是否已登录
-    this.checkLoginStatus();
   },
 
   onShow: function() {
@@ -95,8 +91,18 @@ Page({
   },
 
   // 加载天气数据
-  loadWeatherData: function() {
-    this.setData({ weather: { location: '贵阳 · 演示', temperature: 23, code: '4', humidity: 87, wind_scale: 3, pressure: 1015 } });
+  async loadWeatherData() {
+    if (!weatherApi) {
+      this.setData({ weather: { location: '贵阳 · 演示', temperature: 23, code: '4', humidity: 87, wind_scale: 3, pressure: 1015 } });
+      return;
+    }
+    try {
+      const options = await weatherService.weatherLocation();
+      const weather = await weatherService.loadLiveWeather(options);
+      this.setData({ weather });
+    } catch (error) {
+      this.setData({ weather: { location: error.message, temperature: '--', humidity: '--', wind_scale: '--', pressure: '--' } });
+    }
   },
 
   // 页面跳转

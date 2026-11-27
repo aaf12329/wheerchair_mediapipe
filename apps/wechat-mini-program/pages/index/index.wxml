@@ -44,7 +44,7 @@
       <view class="tips-wrap" id="now_wind">
         <view class='tips'>风力：{{weather.wind_scale}}{{weather.wind_scale !== '--' ? ' 级' : ''}}</view>
         <view class='tips'>湿度：{{weather.humidity}}{{weather.humidity !== '--' ? ' %' : ''}}</view>
-        <view class='tips'>气压：{{weather.pressure}}{{weather.pressure !== '--' ? 'Pa' : ''}}</view>
+        <view class='tips'>气压：{{weather.pressure}}{{weather.pressure !== '--' ? ' hPa' : ''}}</view>
       </view>
     </view>
   </view>

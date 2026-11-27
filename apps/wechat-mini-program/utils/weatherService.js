@@ -1,13 +1,53 @@
 // 天气服务工具类
-const app = getApp();
+const { phoneLocation } = require('../runtime.config');
+const { lookup } = require('./mobileServices');
+const mapService = require('./mapService');
 
-// 此预览使用示例天气数据。
+function weatherLocation() {
+  if (!phoneLocation) return Promise.resolve({});
+  return new Promise(resolve => mapService.getCurrentLocation({
+    success: ({ latitude, longitude }) => resolve({ location: latitude + ':' + longitude }),
+    fail: () => resolve({})
+  }));
+}
 
 /**
  * 天气服务工具类
  * 提供天气信息获取及预警服务
  */
 const weatherService = {
+  weatherLocation,
+
+  async loadLiveWeather(options) {
+    const { results } = await lookup('/weather/now', options);
+    const current = results[0];
+    if (!current?.now || !current?.location) throw new Error('暂无天气实况');
+    const { now, location, last_update: updatedAt } = current;
+    return {
+      location: location.name,
+      temperature: now.temperature ?? '--',
+      condition: now.text || '暂无天气描述',
+      code: now.code,
+      humidity: now.humidity ?? '--',
+      wind_scale: now.wind_scale ?? '--',
+      pressure: now.pressure ?? '--',
+      updateTime: updatedAt ? updatedAt.slice(0, 16).replace('T', ' ') : '--'
+    };
+  },
+
+  async loadLiveAlerts(options) {
+    const { results } = await lookup('/weather/alarm', options);
+    const colors = { 红色: 'red', 橙色: 'orange', 黄色: 'yellow', 蓝色: 'blue' };
+    return results.flatMap(result => result.alarms || []).map((alert, index) => ({
+      id: index,
+      type: alert.type,
+      level: colors[alert.level] || '',
+      levelName: alert.level,
+      title: alert.title,
+      content: alert.description,
+      publishTime: (alert.pub_date || '').slice(0, 16).replace('T', ' ')
+    }));
+  },
   /**
    * 获取当前天气
    * @param {Object} options 配置选项

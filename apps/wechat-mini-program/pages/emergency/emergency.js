@@ -57,7 +57,6 @@ Page({
   // 获取用户信息及紧急联系人
   getUserInfo() {
     const userInfo = wx.getStorageSync('userInfo');
-    console.log('获取到的用户信息:', userInfo);
 
     // 初始化默认紧急服务
     let defaultServices = [
@@ -141,20 +140,15 @@ Page({
 
         wx.hideLoading();
       },
-      fail: (err) => {
-        console.error('获取位置失败：', err);
-
-        // 失败时使用默认位置（贵州师范学院）
+      fail: () => {
         this.setData({
-          'location.latitude': 26.64095,
-          'location.longitude': 106.79659,
-          'location.address': '贵州省贵阳市乌当区高新路115号贵州师范学院'
+          location: { latitude: null, longitude: null, address: '未取得手机位置' }
         });
 
         wx.hideLoading();
 
         wx.showToast({
-          title: '获取真实位置失败，使用默认位置',
+          title: '获取手机位置失败',
           icon: 'none',
           duration: 2000
         });
@@ -164,34 +158,30 @@ Page({
 
   // 根据经纬度获取地址
   getAddressByLocation(latitude, longitude) {
-    // 此处使用模拟方式获取地址，实际项目中应调用地图API
-    // 使用贵州师范学院的地址作为示例
-    this.setData({
-      'location.address': '贵州省贵阳市乌当区高新路115号贵州师范学院'
+    this.setData({ 'location.address': latitude.toFixed(5) + ', ' + longitude.toFixed(5) });
+    previewMap.getAddressByLocation({
+      latitude, longitude,
+      success: ({ address }) => {
+        if (latitude === this.data.location.latitude && longitude === this.data.location.longitude) {
+          this.setData({ 'location.address': address });
+        }
+      }
     });
-
-    // 实际项目中可用以下方式获取地址
-    // wx.request({
-    //   url: 'https://apis.map.qq.com/ws/geocoder/v1/',
-    //   data: {
-    //     location: latitude + ',' + longitude,
-    //     key: '您的地图密钥',
-    //     get_poi: 0
-    //   },
-    //   success: (res) => {
-    //     if (res.data.status === 0) {
-    //       const address = res.data.result.address;
-    //       this.setData({
-    //         'location.address': address
-    //       });
-    //     }
-    //   }
-    // });
   },
 
   // 一键呼叫紧急联系人
-  callEmergencyContact() {
-    wx.showToast({ title: '演示模式，未拨号', icon: 'none' });
+  callEmergencyContact(event) {
+    const contact = this.data.contacts[Number(event.currentTarget.dataset.index)];
+    const phoneNumber = String(contact?.phone || '').replace(/[\s-]/g, '');
+    if (!/^\+?\d{3,18}$/.test(phoneNumber)) {
+      wx.showToast({ title: '请先填写有效的联系电话', icon: 'none' });
+      return;
+    }
+    wx.makePhoneCall({ phoneNumber, fail: error => {
+      if (!(error.errMsg || '').includes('cancel')) {
+        wx.showToast({ title: '无法打开拨号', icon: 'none' });
+      }
+    } });
   },
   sendLocationInfo() {
     wx.showToast({ title: '演示模式，未发送位置', icon: 'none' });

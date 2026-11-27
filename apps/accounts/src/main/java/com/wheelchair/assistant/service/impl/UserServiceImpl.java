@@ -85,6 +85,25 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
+    public AuthResponse loginWechat(String appId, String openId) {
+        String accountId = UUID.nameUUIDFromBytes((appId + ":" + openId).getBytes(StandardCharsets.UTF_8)).toString();
+        String username = WECHAT_USERNAME_PREFIX + accountId;
+        User user = userRepository.findByUsername(username).orElse(null);
+        if (user == null) {
+            user = newUser(username, "微信用户", UUID.randomUUID().toString());
+            user.setOpenId(openId);
+            try {
+                userRepository.saveAndFlush(user);
+            } catch (DataIntegrityViolationException duplicate) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "请重新发起微信登录");
+            }
+        }
+        user.setLastLoginTime(new Date());
+        return authenticated(user);
+    }
+
+    @Override
+    @Transactional
     public AuthResponse openDemo() {
         User user = userRepository.findByUsername(DEMO_USERNAME).orElseGet(() ->
                 userRepository.save(newUser(DEMO_USERNAME, "本地演示", UUID.randomUUID().toString())));

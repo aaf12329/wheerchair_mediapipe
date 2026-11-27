@@ -1,4 +1,5 @@
 const previewMap = require('../../utils/mapService');
+const { mapApi, phoneLocation } = require('../../runtime.config');
 // pages/route/route.js
 const app = getApp()
 
@@ -7,6 +8,8 @@ Page({
    * 页面的初始数据
    */
   data: {
+    mapApi,
+    phoneLocation,
     latitude: 26.571231, // 贵州师范学院默认坐标
     longitude: 106.671631,
     scale: 14,
@@ -104,14 +107,16 @@ Page({
     }
   },
 
-  /**
-   * 生命周期函数--监听页面卸载
-   */
-  onUnload() {
-    // 清理定时器
+  onHide() {
     if (this.locationUpdateTimer) {
       clearInterval(this.locationUpdateTimer);
+      this.locationUpdateTimer = null;
     }
+  },
+
+  onUnload() {
+    this.onHide();
+    this.routeRequestId = (this.routeRequestId || 0) + 1;
   },
 
   /**
@@ -152,18 +157,8 @@ Page({
           longitude: longitude
         });
 
-        // 设置起点位置
-        this.setLocationByCoordinate(latitude, longitude, true);
-
-        // 如果已有终点位置，计算路线
-        if (this.data.endLocation.latitude && this.data.endLocation.longitude) {
-          this.calculateRoute();
-        }
-
-        // 创建地图上下文
-        this.mapContext = wx.createMapContext('map');
-
         wx.hideLoading();
+        this.setCurrentStart(latitude, longitude);
       },
       fail: (err) => {
         console.error('获取位置失败', err);
@@ -186,112 +181,21 @@ Page({
     });
   },
 
-  // 通过坐标设置位置
-  setLocationByCoordinate(latitude, longitude, isStart) {
-    // 检查坐标有效性
-    if (!latitude || !longitude || isNaN(latitude) || isNaN(longitude)) {
-      console.error('无效的坐标', { latitude, longitude });
-      wx.showToast({
-        title: '位置坐标无效',
-        icon: 'none'
-      });
-      return;
-    }
-
-    const mapService = require('../../utils/mapService');
-
-    // 逆地址解析
-    mapService.getAddressByLocation({
-      latitude: latitude,
-      longitude: longitude,
-      success: (addressInfo) => {
-        const address = addressInfo.address || '未知地址';
-        const name = addressInfo.name || address;
-
-        if (isStart) {
-          // 设置起点
-          this.setData({
-            startLocation: {
-              latitude: latitude,
-              longitude: longitude,
-              address: address,
-              name: '当前位置'
-            }
-          });
-
-          // 更新标记
-          this.setData({
-            markers: this.updateMarkers('start', {
-              latitude: latitude,
-              longitude: longitude,
-              name: '当前位置'
-            })
-          });
-        } else {
-          // 设置终点
-          this.setData({
-            endLocation: {
-              latitude: latitude,
-              longitude: longitude,
-              address: address,
-              name: name
-            }
-          });
-
-          // 更新标记
-          this.setData({
-            markers: this.updateMarkers('end', {
-              latitude: latitude,
-              longitude: longitude,
-              name: name
-            })
-          });
-
-          // 如果起点已设置，计算路线
-          if (this.data.startLocation.latitude) {
-            this.calculateRoute();
-          }
-        }
-      },
-      fail: (err) => {
-        console.error('地址解析请求失败', err);
-        wx.showToast({
-          title: '地址解析失败，请检查网络',
-          icon: 'none'
-        });
-
-        // 即使解析失败，也设置基本位置信息
-        if (isStart) {
-          this.setData({
-            startLocation: {
-              latitude: latitude,
-              longitude: longitude,
-              address: '未知地址',
-              name: '当前位置'
-            },
-            markers: this.updateMarkers('start', {
-              latitude: latitude,
-              longitude: longitude,
-              name: '当前位置'
-            })
-          });
-        } else {
-          this.setData({
-            endLocation: {
-              latitude: latitude,
-              longitude: longitude,
-              address: '未知地址',
-              name: '所选位置'
-            },
-            markers: this.updateMarkers('end', {
-              latitude: latitude,
-              longitude: longitude,
-              name: '所选位置'
-            })
-          });
+  setCurrentStart(latitude, longitude) {
+    if (this.manualStart || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    const startLocation = { latitude, longitude, name: phoneLocation ? '手机位置' : '演示起点',
+      address: latitude.toFixed(5) + ', ' + longitude.toFixed(5) };
+    this.setData({ startLocation, markers: this.updateMarkers('start', startLocation) });
+    previewMap.getAddressByLocation({
+      latitude, longitude,
+      success: ({ address }) => {
+        if (!this.manualStart && this.data.startLocation.latitude === latitude &&
+            this.data.startLocation.longitude === longitude) {
+          this.setData({ 'startLocation.address': address });
         }
       }
     });
+    if (this.data.endLocation.name) this.calculateRoute();
   },
 
   // 更新标记点
@@ -340,10 +244,24 @@ Page({
   },
 
   // 计算路线
+  chooseStartOnMap() {
+    wx.chooseLocation({
+      success: ({ latitude, longitude, name, address }) => {
+        this.manualStart = true;
+        const startLocation = { latitude, longitude, name: name || '所选起点', address };
+        this.setData({ startLocation, markers: this.updateMarkers('start', startLocation) });
+        if (this.data.endLocation.name) this.calculateRoute();
+      },
+      fail: error => {
+        if (!(error.errMsg || '').includes('cancel')) wx.showToast({ title: '无法打开地图选点', icon: 'none' });
+      }
+    });
+  },
+
   calculateRoute() {
     const { startLocation, endLocation } = this.data;
 
-    if (!startLocation.latitude || !endLocation.latitude) {
+    if (!startLocation.name || !endLocation.name) {
       wx.showToast({
         title: '起点或终点位置不完整',
         icon: 'none'
@@ -354,6 +272,9 @@ Page({
     wx.showLoading({
       title: '路线规划中...'
     });
+    const requestId = (this.routeRequestId || 0) + 1;
+    this.routeRequestId = requestId;
+    this.setData({ polyline: [], hasRoute: false });
 
     const mapService = require('../../utils/mapService');
 
@@ -368,20 +289,12 @@ Page({
         longitude: endLocation.longitude
       },
       success: (routeInfo) => {
+        if (this.routeRequestId !== requestId) return;
         wx.hideLoading();
 
         // 提取路线点
         const polyline = routeInfo.polyline;
-        let includePoints = [
-          {
-            latitude: startLocation.latitude,
-            longitude: startLocation.longitude
-          },
-          {
-            latitude: endLocation.latitude,
-            longitude: endLocation.longitude
-          }
-        ];
+        const includePoints = polyline[0].points;
 
         // 计算距离和时间
         const distance = routeInfo.distance;
@@ -405,10 +318,10 @@ Page({
         }
       },
       fail: (err) => {
-        console.error('路线规划请求失败', err);
+        if (this.routeRequestId !== requestId) return;
         wx.hideLoading();
         wx.showToast({
-          title: '网络请求失败，请检查网络连接',
+          title: err.errMsg || '路线规划失败',
           icon: 'none'
         });
       }
@@ -417,6 +330,8 @@ Page({
 
   // 清除路线
   clearRoute() {
+    this.routeRequestId = (this.routeRequestId || 0) + 1;
+    wx.hideLoading();
     this.setData({
       polyline: [],
       hasRoute: false,
@@ -448,7 +363,7 @@ Page({
     if (isNavigating) {
       // 开始导航
       wx.showToast({
-        title: '导航已开始',
+        title: '正在跟随手机位置',
         icon: 'success'
       });
 
@@ -462,7 +377,7 @@ Page({
     } else {
       // 停止导航
       wx.showToast({
-        title: '导航已停止',
+        title: '已停止跟随',
         icon: 'none'
       });
 
@@ -495,8 +410,6 @@ Page({
           this.setData({
             latitude: latitude,
             longitude: longitude,
-            'startLocation.latitude': latitude,
-            'startLocation.longitude': longitude,
             markers: this.updateMarkers('start', {
               latitude: latitude,
               longitude: longitude,

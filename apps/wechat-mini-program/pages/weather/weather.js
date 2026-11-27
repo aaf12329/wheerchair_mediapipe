@@ -1,4 +1,5 @@
-const previewMap = require('../../utils/mapService');
+const { weatherApi } = require('../../runtime.config');
+const weatherService = require('../../utils/weatherService');
 // pages/weather/weather.js
 const app = getApp()
 
@@ -8,6 +9,9 @@ Page({
    * 页面的初始数据
    */
   data: {
+    weatherApi,
+    weatherError: '',
+    alertsError: '',
     // 位置信息
     location: {
       city: '贵阳市',
@@ -110,59 +114,14 @@ Page({
   /**
    * 生命周期函数--监听页面加载
    */
-  onLoad: function(options) {
-    // 获取当前位置
-    this.getLocation();
-
-    // 获取实时天气
-    this.getWeather();
-
-    // 获取天气预警
-    this.getWeatherAlerts();
-  },
-
-  /**
-   * 获取当前位置
-   */
-  getLocation: function() {
-    previewMap.getCurrentLocation({
-      type: 'gcj02',
-      success: (res) => {
-        // 根据经纬度获取地理位置名称
-        this.getLocationName(res.latitude, res.longitude);
-      },
-      fail: (err) => {
-        console.error('获取位置失败', err);
-        wx.showToast({
-          title: '获取位置失败，请检查定位权限',
-          icon: 'none'
-        });
-      }
-    });
-  },
-
-  /**
-   * 根据经纬度获取地理位置名称
-   */
-  getLocationName: function(latitude, longitude) {
-    // 实际项目中应该调用地图API获取位置信息
-    // 这里使用模拟数据
-    this.setData({
-      location: {
-        city: '贵阳市',
-        district: '乌当区'
-      },
-      'currentWeather.locationCoords': {
-        latitude: latitude,
-        longitude: longitude
-      }
-    });
+  onLoad() {
+    if (weatherApi) this.refreshWeather();
   },
 
   /**
    * 获取实时天气
    */
-  getWeather: function() {
+  refreshDemo() {
     // 实际项目中应该调用天气API获取实时天气
     // 这里使用模拟数据
     const now = new Date();
@@ -180,34 +139,36 @@ Page({
     });
   },
 
-  /**
-   * 获取天气预警
-   */
-  getWeatherAlerts: function() {
-    // 实际项目中应该调用天气API获取预警信息
-    // 这里使用模拟数据
-    // 已在data中初始化
-  },
-
-  /**
-   * 刷新天气数据
-   */
-  refreshWeather: function() {
-    wx.showLoading({
-      title: '正在更新...',
+  async refreshWeather() {
+    if (!weatherApi) {
+      this.refreshDemo();
+      return;
+    }
+    if (this.weatherPending) return;
+    this.weatherPending = true;
+    this.setData({
+      location: { city: '正在查询', district: '' }, updateTime: '--', currentWeather: null,
+      weatherAlerts: [], weatherError: '', alertsError: '正在查询预警…'
     });
-
-    // 重新获取天气数据
-    setTimeout(() => {
-      this.getWeather();
-      this.getWeatherAlerts();
-
-      wx.hideLoading();
-      wx.showToast({
-        title: '天气已更新',
-        icon: 'success'
-      });
-    }, 1500);
+    try {
+      const options = await weatherService.weatherLocation();
+      await Promise.all([
+        weatherService.loadLiveWeather(options).then(weather => {
+          this.setData({
+            location: { city: weather.location, district: '' },
+            updateTime: weather.updateTime,
+            currentWeather: {
+              temperature: weather.temperature, weatherDesc: weather.condition, humidity: weather.humidity,
+              windPower: weather.wind_scale === '--' ? '--' : weather.wind_scale + '级'
+            }
+          });
+        }).catch(error => this.setData({ location: { city: '天气实况', district: '' }, weatherError: error.message })),
+        weatherService.loadLiveAlerts(options).then(weatherAlerts => this.setData({ weatherAlerts, alertsError: '' }))
+          .catch(() => this.setData({ alertsError: '气象预警暂不可查询' }))
+      ]);
+    } finally {
+      this.weatherPending = false;
+    }
   },
 
   /**
@@ -291,7 +252,7 @@ Page({
    * 页面相关事件处理函数--监听用户下拉动作
    */
   onPullDownRefresh() {
-
+    this.refreshWeather().finally(() => wx.stopPullDownRefresh());
   },
 
   /**

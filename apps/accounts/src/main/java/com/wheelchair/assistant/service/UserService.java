@@ -9,6 +9,8 @@ import java.util.Map;
 public interface UserService {
     AuthResponse register(RegisterRequest request);
     AuthResponse login(LoginRequest request);
+    AuthResponse loginWechat(String appId, String openId);
+
     AuthResponse openDemo();
     AuthResponse.UserDto getUserInfo(String username);
     AuthResponse.UserDto updateAvatar(String username, String avatarUrl);

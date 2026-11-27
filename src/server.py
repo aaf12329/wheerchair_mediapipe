@@ -18,6 +18,7 @@ from flask import Flask, jsonify, make_response, redirect, render_template, requ
 from werkzeug.serving import make_server
 
 from hardware.serial_link import LinkStatus, WheelchairLink
+from mobile_services import setup_mobile_services
 from web_auth import setup_web_auth
 
 
@@ -132,6 +133,7 @@ def create_app(control: RemoteControl, *, client_ip: str | None = None) -> Flask
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 1024
     setup_web_auth(app)
+    setup_mobile_services(app)
 
     def control_response(code: int, message: str, *, action: str | None = None):
         success = code == 200

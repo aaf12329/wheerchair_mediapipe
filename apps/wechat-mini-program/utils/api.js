@@ -40,6 +40,7 @@ module.exports = {
   openDemo: () => authRequest('/auth/demo'),
   register: data => authRequest('/auth/register', data),
   login: data => authRequest('/auth/login', data),
+  loginWechat: code => authRequest('/auth/wechat-login', { code }),
   getUserInfo: token => profileRequest('/user/info', { token }),
   updateUserInfo: data => profileRequest('/user/update', { method: 'POST', data }),
   updateAvatar: avatar => profileRequest('/user/update-avatar', { method: 'POST', data: { avatarUrl: avatar } }),

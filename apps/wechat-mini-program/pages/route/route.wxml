@@ -1,6 +1,6 @@
 <!--pages/route/route.wxml-->
 <view class="route-container">
-  <view style="padding:8px;color:#555">路线为直线演示</view>
+  <view style="padding:8px;color:#555">{{mapApi ? '道路路线 · 腾讯地图' : '路线为直线演示'}}</view>
   <!-- 地图容器 -->
   <view class="map-container">
     <map
@@ -12,7 +12,7 @@
       markers="{{markers}}"
       polyline="{{polyline}}"
       include-points="{{includePoints}}"
-      show-location
+      show-location="{{phoneLocation}}"
     ></map>
 
     <!-- 地图控制按钮 -->
@@ -31,7 +31,7 @@
 
   <!-- 位置信息 -->
   <view class="location-container">
-    <view class="location-card start">
+    <view class="location-card start" bindtap="chooseStartOnMap">
       <view class="location-icon start-icon"></view>
       <view class="location-info">
         <view class="location-name">{{startLocation.name || '当前位置'}}</view>
@@ -65,9 +65,10 @@
     </view>
     <view class="route-actions">
       <button class="action-btn clear" bindtap="clearRoute">清除路线</button>
-      <button class="action-btn navigate" bindtap="toggleNavigation">
-        {{isNavigating ? '停止导航' : '开始导航'}}
+      <button wx:if="{{phoneLocation}}" class="action-btn navigate" bindtap="toggleNavigation">
+        {{isNavigating ? '停止跟随' : '跟随手机位置'}}
       </button>
+      <button class="action-btn navigate" bindtap="openExternalNav">打开地图</button>
 
     </view>
   </view>

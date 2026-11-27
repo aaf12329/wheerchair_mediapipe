@@ -1,8 +1,12 @@
 const fenceStore = require('../../utils/fenceStore');
+const mapService = require('../../utils/mapService');
+const { phoneLocation } = require('../../runtime.config');
 
 Page({
   data: {
     fence: null,
+    phoneLocation,
+    hasPosition: false,
     mapScale: 15,
     markers: [],
     circles: [],
@@ -10,29 +14,32 @@ Page({
     currentLocation: {
       latitude: 26.571231,
       longitude: 106.671631,
-      address: '贵州师范学院'
+      address: '正在获取位置'
     },
     isInside: false,
-    distance: 0,
-    locationTimer: null
+    distance: 0
   },
 
   onLoad: function(options) {
     if (options.id) {
       this.fenceId = options.id;
     }
-    this.startLocationUpdates();
   },
 
   onShow: function() {
     if (this.fenceId) this.loadFenceDetail(this.fenceId);
+    this.startLocationUpdates();
   },
 
-  onUnload: function() {
-    // 清除位置更新定时器
-    if (this.data.locationTimer) {
-      clearInterval(this.data.locationTimer);
+  onHide() {
+    if (this.locationTimer) {
+      clearInterval(this.locationTimer);
+      this.locationTimer = null;
     }
+  },
+
+  onUnload() {
+    this.onHide();
   },
 
   loadFenceDetail: function(fenceId) {
@@ -49,35 +56,24 @@ Page({
   },
 
   startLocationUpdates: function() {
-    // 每5秒更新一次位置和围栏状态
-    const locationTimer = setInterval(() => {
-      this.getCurrentLocation();
-    }, 5000);
-
-    this.setData({
-      locationTimer: locationTimer
-    });
-
-    // 立即获取一次位置
+    if (phoneLocation && !this.locationTimer) {
+      this.locationTimer = setInterval(() => this.getCurrentLocation(), 5000);
+    }
     this.getCurrentLocation();
   },
 
   getCurrentLocation: function() {
-    // 实际应用中应该使用wx.getLocation获取真实位置
-    // 这里模拟位置变化
-    const randomLat = (Math.random() * 0.002 - 0.001);
-    const randomLng = (Math.random() * 0.002 - 0.001);
-
-    const currentLocation = {
-      latitude: this.data.currentLocation.latitude + randomLat,
-      longitude: this.data.currentLocation.longitude + randomLng,
-      address: '贵州师范学院附近'
-    };
-
-    this.setData({
-      currentLocation: currentLocation
-    }, () => {
-      this.checkFenceStatus();
+    mapService.getCurrentLocation({
+      success: ({ latitude, longitude }) => {
+        const address = phoneLocation ? latitude.toFixed(5) + ', ' + longitude.toFixed(5) : '演示位置';
+        this.setData({ hasPosition: true, currentLocation: { latitude, longitude, address } }, () => {
+          this.refreshMapDisplay();
+          this.checkFenceStatus();
+        });
+      },
+      fail: () => this.setData({ hasPosition: false, 'currentLocation.address': '未取得手机位置' }, () => {
+        this.refreshMapDisplay();
+      })
     });
   },
 
@@ -90,7 +86,7 @@ Page({
     let polygons = [];
 
     // 当前位置标记
-    markers.push({
+    if (this.data.hasPosition) markers.push({
       id: 0,
       latitude: this.data.currentLocation.latitude,
       longitude: this.data.currentLocation.longitude,
@@ -165,6 +161,7 @@ Page({
   },
 
   checkFenceStatus: function() {
+    if (!this.data.hasPosition) return;
     if (!this.data.fence || !this.data.currentLocation) return;
 
     const fence = this.data.fence;

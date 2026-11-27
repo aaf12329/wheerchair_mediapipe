@@ -25,7 +25,7 @@ The `chen/main` branch of this eye-controlled wheelchair prototype includes a We
 
 | 源码 / Source | 在哪里跑 / Runs on | 语言与职责 / Language and role |
 |---|---|---|
-| [`apps/wechat-mini-program/`](apps/wechat-mini-program/) | 微信开发者工具或手机微信 / WeChat DevTools or mobile WeChat | JS、WXML、WXSS。页面在 `pages/`，`utils/api.js` 请求 Java 登录、注册和个人资料接口 / Pages in `pages/`, account and profile calls in `utils/api.js`. |
+| [`apps/wechat-mini-program/`](apps/wechat-mini-program/) | 微信开发者工具或手机微信 / WeChat DevTools or mobile WeChat | JS、WXML、WXSS。账号走 Java，地图和天气走 Flask，远控使用轮椅侧设备接口 / Java handles accounts, Flask supplies maps and weather, and the wheelchair-side API handles remote commands. |
 | [`apps/accounts/`](apps/accounts/) | 开发电脑或服务器 / Dev PC or server | Java、Spring Boot。处理账号和 JWT，使用 MySQL 存取用户数据 / Accounts and JWTs, with user data in MySQL. |
 | [`src/server.py`](src/server.py)、[`src/web_auth.py`](src/web_auth.py)、[`src/templates/`](src/templates/)、[`src/static/`](src/static/) | Flask 跑在电脑或服务器，页面跑在浏览器 / Flask on a PC or server, UI in the browser | Python、HTML、JS、CSS。网页、会话、状态查询和指令记录。网页登录与注册转交 Java / Dashboard, sessions, status, and command history. Flask forwards login and registration to Java. |
 | [`src/server.py`](src/server.py)、[`src/hardware/`](src/hardware/) | 轮椅侧电脑或香橙派 / Wheelchair-side PC or Orange Pi | Python。设备 HTTP 接口接收指令，串口层处理协议、心跳和电池回包 / Device HTTP commands, serial protocol, heartbeats, and battery replies. |
@@ -36,14 +36,25 @@ The `chen/main` branch of this eye-controlled wheelchair prototype includes a We
 ```text
 微信小程序 / WeChat ─────────────────► Java 账号 / Accounts ──► MySQL
 浏览器 / Browser ──► Flask 网页 / Web ──┘
+微信小程序 / WeChat ──► Flask 数据接口 / Data API ──► 腾讯地图 / Tencent Maps · 心知天气 / Seniverse
 
-HTTP 客户端 / Client ──► 设备端 Flask / Device ──┐
+小程序或 HTTP 客户端 / Client ──► 设备端 Flask ──┐
 摄像头 / Camera ──► 视觉程序 / Vision ───────────┴─► 串口 / Serial ──► STM32 / Arduino
 ```
 
-网页和设备服务复用 `src/server.py`，分别由 `web` 和 `device` 启动。网页在自己的 Flask 进程中模拟设备状态和指令记录。小程序的设备页使用演示数据，只有账号与资料接到 Java。配置串口后，轮椅侧设备服务或视觉程序可以在台架上发指令，同一串口由一个进程占用。
+网页和设备服务复用 `src/server.py`，分别由 `web` 和 `device` 启动。网页在自己的 Flask 进程中模拟设备状态和指令记录。小程序默认演示地图、天气和设备数据，可按[部署指南](deploy/README.md#小程序预览)启用原版地图与天气接口、手机定位与轨迹、设备状态查询、远控和微信一键登录。紧急联系人页支持微信拨号。配置串口后，轮椅侧设备服务或视觉程序可在台架上发指令，同一串口由一个进程占用。
 
-The `web` and `device` commands run the same Flask script. The web profile uses its own simulated device state and command history. Mini-program device screens use sample data, while account and profile features use Java. The device service or vision demo can send serial commands on the bench once configured, with one process per serial port.
+The `web` and `device` commands run the same Flask script. The web profile uses its own simulated device state and command history. By default, the mini-program shows demo maps, weather, and device data. The [deployment guide](deploy/README.md#小程序预览) covers live data, phone tracking, device queries, remote commands, and WeChat sign-in. The emergency contacts page supports phone calls. The device service or vision demo can send serial commands on the bench once configured, with one process per serial port.
+
+## 原版功能迁移状态 / Original feature migration
+
+- **暂缓人脸身份识别。** 原版 RetinaFace/ArcFace 身份验证和依赖它解锁的手势直接控制留在原源码。当前的 MediaPipe 关键点和 ONNX 手势预览继续用于眼动交互与显示。
+- iTracker 的源码与权重受原研究许可约束，留在原目录供本地实验。原版眼控鼠标入口缺少坐标和标注方法，当前可用的眼动预览见[运行入口](#从这里开始--start-here)。
+- 微信一键登录接入现有 Java/MySQL。原版的微信云数据库、仅有验证码校验的原型、模拟求助消息和健康数据建表稿留在原目录。
+
+- **Face identity verification is deferred.** The original RetinaFace/ArcFace identity checks and gesture actuation that depends on them remain in the original source. MediaPipe landmarks and the ONNX gesture preview continue to support gaze interaction and visualization.
+- The iTracker source and weights remain in the original folder under their research license. The original eye-mouse entry point is missing its coordinate and annotation methods. The current gaze previews are listed under [Start here](#从这里开始--start-here).
+- WeChat sign-in uses the Java/MySQL account service. The original cloud database, verification-code prototype, simulated SOS messages, and draft health schema remain in the original folder.
 
 ## 分支 / Branches
 

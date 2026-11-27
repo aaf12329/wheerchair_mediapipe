@@ -30,6 +30,7 @@
     </view>
 
     <button class="login-btn" type="primary" bindtap="login" loading="{{isLogging}}">登录</button>
+    <button wx:if="{{wechatLogin}}" bindtap="signInWithWechat" disabled="{{isLogging}}">微信一键登录</button>
     <button wx:if="{{previewDemo}}" bindtap="openDemo" disabled="{{isLogging}}">进入本地演示</button>
 
     <view class="register-link">

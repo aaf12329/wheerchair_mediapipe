@@ -144,10 +144,15 @@ def accounts_url(config, section):
     host = accounts["host"]
     endpoint_host = "127.0.0.1" if host in {"0.0.0.0", "::"} else host
     url = configured.rstrip("/") if configured else f"http://{host_url(endpoint_host)}:{accounts['port']}/api"
+    return checked_url(url, f"{section}.accounts_url")
+
+
+def checked_url(url, field):
+    url = url.rstrip("/")
     parsed = urlsplit(url)
     if (parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None
             or parsed.query or parsed.fragment):
-        raise ValueError(f"{section}.accounts_url must be an HTTP(S) base URL without credentials or a query.")
+        raise ValueError(f"{field} must be an HTTP(S) base URL without credentials or a query.")
     return url
 
 
@@ -167,6 +172,10 @@ def accounts_start(config):
     address = accounts["host"]
     account_port = bounded_integer(accounts["port"], "accounts.port", 1, 65535)
     lifetime = bounded_integer(accounts["jwt_lifetime_ms"], "accounts.jwt_lifetime_ms", 1, 2_147_483_647)
+    wechat_secret = accounts.get("wechat_app_secret", "").strip()
+    wechat_app_id = ""
+    if wechat_secret:
+        wechat_app_id = named_value(config["mini_program"]["app_id"], "mini_program.app_id", r"wx[a-fA-F0-9]{16}")
     env = java_environment(accounts)
     env.update(
         SERVER_ADDRESS=address, SERVER_PORT=str(account_port),
@@ -175,6 +184,7 @@ def accounts_start(config):
         SPRING_DATASOURCE_USERNAME=user, SPRING_DATASOURCE_PASSWORD=app_password,
         JWT_SECRET=key, JWT_EXPIRATION=str(lifetime),
         PREVIEW_DEMO_ENABLED=str(accounts["preview_demo"]).lower(),
+        WECHAT_APP_ID=wechat_app_id, WECHAT_APP_SECRET=wechat_secret,
     )
     java = shutil.which("java", path=env.get("PATH"))
     if java is None:
@@ -200,6 +210,15 @@ def flask_start(config, *, device=False):
         WHEELCHAIR_ACCOUNTS_URL=accounts_url(config, "web"),
         WHEELCHAIR_WEB_SECRET=password(config["web"]["session_secret"], "web.session_secret"),
     )
+    if not device:
+        mobile = config.get("mobile_services", {})
+        env.update(
+            WHEELCHAIR_TENCENT_MAP_KEY=mobile.get("tencent_map_key", "").strip(),
+            WHEELCHAIR_SENIVERSE_KEY=mobile.get("seniverse_key", "").strip(),
+            WHEELCHAIR_WEATHER_LOCATION=mobile.get("weather_location", "guiyang").strip() or "guiyang",
+            WHEELCHAIR_ROUTE_MODE=named_value(mobile.get("route_mode", "walking"),
+                                             "mobile_services.route_mode", r"walking|driving"),
+        )
     return run(args, env=env)
 
 
@@ -225,7 +244,20 @@ def mini_program_config(config):
     url = accounts_url(config, "mini_program")
     app_id = named_value(settings["app_id"], "mini_program.app_id", r"touristappid|wx[a-fA-F0-9]{16}")
     preview_demo = config["accounts"]["preview_demo"] and urlsplit(url).hostname in LOOPBACK
-    runtime = {"accountsUrl": url, "previewDemo": preview_demo}
+    wechat_login = settings.get("wechat_login", False)
+    if wechat_login and app_id == "touristappid":
+        raise ValueError("WeChat login needs a registered mini_program.app_id.")
+    web = config["web"]
+    web_host = "127.0.0.1" if web["host"] in {"0.0.0.0", "::"} else web["host"]
+    services = settings.get("services_url") or f"http://{host_url(web_host)}:{web['port']}"
+    device = settings.get("device_url", "")
+    runtime = {
+        "accountsUrl": url, "previewDemo": preview_demo, "wechatLogin": wechat_login,
+        "servicesUrl": checked_url(services, "mini_program.services_url"),
+        "deviceUrl": checked_url(device, "mini_program.device_url") if device else "",
+        "mapApi": settings.get("map_api", False), "weatherApi": settings.get("weather_api", False),
+        "phoneLocation": settings.get("phone_location", False),
+    }
     (MINI_PROGRAM / "runtime.config.js").write_text(
         "module.exports = " + json.dumps(runtime) + ";\n", encoding="utf-8",
     )

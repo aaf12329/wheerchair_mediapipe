@@ -18,3 +18,9 @@ spring:
         dialect: org.hibernate.dialect.MySQL8Dialect
 preview:
   demo-enabled: false
+wechat:
+  app-id: ${WECHAT_APP_ID:}
+  app-secret: ${WECHAT_APP_SECRET:}
+logging:
+  level:
+    org.springframework.web.client.RestTemplate: WARN

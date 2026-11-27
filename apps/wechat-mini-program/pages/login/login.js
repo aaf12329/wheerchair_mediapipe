@@ -1,6 +1,6 @@
 const app = getApp();
 const api = require('../../utils/api.js');
-const { previewDemo } = require('../../runtime.config');
+const { previewDemo, wechatLogin } = require('../../runtime.config');
 
 Page({
   data: {
@@ -8,6 +8,7 @@ Page({
     password: '',
     rememberPwd: false,
     previewDemo,
+    wechatLogin,
     isLogging: false, // 是否正在登录
     errorMsg: '' // 错误信息显示
   },
@@ -27,6 +28,25 @@ Page({
       wx.switchTab({ url: '/pages/index/index' });
     } catch (err) {
       this.setData({ errorMsg: err.message });
+    } finally {
+      this.setData({ isLogging: false });
+    }
+  },
+
+  async signInWithWechat() {
+    if (!wechatLogin || this.data.isLogging) return;
+    this.setData({ isLogging: true, errorMsg: '' });
+    try {
+      const code = await new Promise((resolve, reject) => wx.login({
+        success: result => result.code ? resolve(result.code) : reject(new Error('微信未返回登录凭证')),
+        fail: () => reject(new Error('无法启动微信登录'))
+      }));
+      const result = await api.loginWechat(code);
+      if (result.code !== 0) throw new Error('微信登录失败，请稍后重试或使用账号密码');
+      require('../../utils/userManager').saveUserInfo(result.data.userInfo, result.data.token);
+      wx.switchTab({ url: '/pages/index/index' });
+    } catch (error) {
+      this.setData({ errorMsg: error.message });
     } finally {
       this.setData({ isLogging: false });
     }
@@ -66,6 +86,7 @@ Page({
 
   // 账号密码由 Java 服务验证。
   login: function() {
+    if (this.data.isLogging) return;
     const { username, password, rememberPwd } = this.data;
 
     if (!username || !password) {

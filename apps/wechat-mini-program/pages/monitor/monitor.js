@@ -1,8 +1,17 @@
 const app = getApp()
 const mapService = require('../../utils/mapService')
+const { deviceUrl, phoneLocation } = require('../../runtime.config');
+const { deviceStatus, deviceBattery, deviceCommand } = require('../../utils/mobileServices');
 
 Page({
   data: {
+    deviceConfigured: Boolean(deviceUrl),
+    deviceMessage: deviceUrl ? '正在连接设备服务' : '模拟监控 · 轮椅未连接',
+    phoneLocation,
+    positionReady: false,
+    isTracking: false,
+    isRecordingRoute: false,
+    historyPositions: [],
     latitude: 26.6343,  // 默认位置：贵州师范学院
     longitude: 106.6711,
     scale: 14,
@@ -26,11 +35,11 @@ Page({
     locationName: '贵州师范学院',
     showLocation: true,
     status: 'normal',
-    batteryPercentage: 76, // 固定电量为76%
+    batteryPercentage: deviceUrl ? null : 76,
     batteryStatus: 'normal',
     currentSpeed: '0.0',
     speedLimit: 5.0,
-    estimatedRange: '26.6公里', // 76%电量对应的续航里程
+    estimatedRange: deviceUrl ? '--' : '26.6公里',
     fullRangeKm: 35, // 满电续航里程（公里）
     address: '贵州省贵阳市乌当区高新路115号',
     lastUpdate: '2023-08-05 15:30',
@@ -43,8 +52,7 @@ Page({
     humidity: '65%',
     weatherIcon: 'images/weather.png',
     weatherDesc: '晴朗',
-    connectStatus: 'connected',
-    connectedTime: '00:45:30',
+    connectStatus: 'disconnected',
     remoteControlEnabled: false,
     batteryAlertShown: false,
     weather: {
@@ -56,12 +64,8 @@ Page({
   },
 
   onLoad: function() {
-    this.loadWheelchairInfo();
     this.getLocationInfo();
-    this.startTimerCount();
-
-    // 初始化固定电量
-    this.setFixedBatteryStatus();
+    if (!deviceUrl) this.setFixedBatteryStatus();
 
     // 监听轮椅连接状态变化
     getApp().watchWheelchairConnection((wheelchairInfo) => {
@@ -80,6 +84,7 @@ Page({
         this.setData({
           latitude,
           longitude,
+          positionReady: true,
           markers: [{
             id: 1,
             latitude,
@@ -99,7 +104,7 @@ Page({
           }]
         });
 
-        // 获取地址信息
+        if (phoneLocation) this.setData({ address: latitude.toFixed(5) + ', ' + longitude.toFixed(5) });
         mapService.getAddressByLocation({
           latitude,
           longitude,
@@ -110,7 +115,8 @@ Page({
             });
           }
         });
-      }
+      },
+      fail: () => this.setData({ address: '未获得手机定位', positionReady: false })
     });
   },
 
@@ -166,42 +172,26 @@ Page({
   },
 
   onShow: function() {
-    if (this.data.isTracking) {
-      this.moveToLocation();
-    }
+    if (this.data.isTracking) this.startLocationTracking();
     this.checkConnectionStatus();
+    if (deviceUrl && !this.connectionTimer) {
+      this.connectionTimer = setInterval(() => this.checkConnectionStatus(), 5000);
+    }
   },
 
-  onUnload: function() {
-    // 清除定时器
-    if (this.locationTimer) {
-      clearInterval(this.locationTimer);
-      this.locationTimer = null;
-    }
+  onHide() {
     if (this.connectionTimer) {
       clearInterval(this.connectionTimer);
       this.connectionTimer = null;
     }
-    if (this.timeCountTimer) {
-      clearInterval(this.timeCountTimer);
-      this.timeCountTimer = null;
-    }
-
-    // 停止位置监听
     mapService.stopLocationChangeListening();
+    if (this.data.isRecordingRoute) this.setData({ isRecordingRoute: false });
+    if (this.data.remoteControlEnabled) this.toggleRemoteControl();
   },
 
-  loadWheelchairInfo: function() {
-    const that = this;
-    wx.showLoading({
-      title: '加载中',
-    });
-
-    setTimeout(function() {
-      wx.hideLoading();
-
-      that.setFixedBatteryStatus();
-    }, 1000);
+  onUnload: function() {
+    this.onHide();
+    app.watchWheelchairConnection(null);
   },
 
   updateBatteryStatus: function() {
@@ -239,23 +229,23 @@ Page({
   },
 
   startLocationTracking: function() {
-    // 清除可能存在的定时器
-    if (this.locationTimer) {
-      clearInterval(this.locationTimer);
-      this.locationTimer = null;
-    }
-
-    // 首次获取位置
-    this.getCurrentLocation();
-
-    // 启动位置变化监听
-    mapService.startLocationChangeListening();
-
-    // 使用较低频率的定时器更新UI，而不是每次都请求位置
-    this.locationTimer = setInterval(() => {
-      // 只更新UI，实际位置由mapService通过wx.onLocationChange获取
+    this.getLocationInfo();
+    mapService.startLocationChangeListening(({ latitude, longitude, speed }) => {
+      this.setData({
+        latitude, longitude, positionReady: true,
+        address: latitude.toFixed(5) + ', ' + longitude.toFixed(5),
+        currentSpeed: speed >= 0 ? (speed * 3.6).toFixed(1) : '--',
+        'markers[0].title': '手机位置',
+        'markers[0].latitude': latitude,
+        'markers[0].longitude': longitude,
+        'circles[0].latitude': latitude,
+        'circles[0].longitude': longitude
+      });
       this.updateLocationUI();
-    }, 3000); // 每3秒更新一次UI
+    }, () => {
+      this.setData({ isTracking: false, isRecordingRoute: false });
+      wx.showToast({ title: '无法跟踪位置，请检查定位权限', icon: 'none' });
+    });
   },
 
   // 获取当前位置
@@ -307,7 +297,7 @@ Page({
 
     // 如果正在记录路线，则更新轨迹
     if (this.data.isRecordingRoute) {
-      this.updateRoute();
+      this.addPositionToHistory(this.data.latitude, this.data.longitude);
     }
   },
 
@@ -483,37 +473,74 @@ Page({
     });
   },
 
-  // 获取天气信息
-  checkConnectionStatus: function() {
-    const that = this;
-    // 移除连接状态检查功能，保持连接状态始终为"已连接"
-    this.setData({
-      connectStatus: 'connected'
-    });
-
-    // 更新全局连接状态
-    getApp().updateWheelchairStatus('connected');
+  async checkConnectionStatus() {
+    if (!deviceUrl || this.statusPending) return;
+    this.statusPending = true;
+    try {
+      const snapshot = await deviceStatus();
+      const connected = snapshot.connected_to_arduino;
+      const message = snapshot.simulated ? '已连接设备模拟服务' : connected ? '已连接轮椅主控' : '设备服务在线 · 主控未连接';
+      this.setData({
+        connectStatus: connected || snapshot.simulated ? 'connected' : 'disconnected',
+        deviceMessage: message,
+        status: snapshot.low_battery ? 'warning' : connected ? 'normal' : 'unknown',
+        lowBattery: snapshot.low_battery
+      });
+      const battery = await deviceBattery();
+      const percentage = battery.batteryInfo?.percentage ?? null;
+      this.setData({
+        batteryPercentage: percentage,
+        batteryStatus: snapshot.low_battery ? 'low' : 'normal',
+        estimatedRange: percentage === null ? '--' : (this.data.fullRangeKm * percentage / 100).toFixed(1) + '公里（估算）'
+      });
+      this.updateBatteryColor();
+      this.updateLastUpdateTime();
+    } catch (error) {
+      this.setData({ connectStatus: 'disconnected', deviceMessage: error.message,
+        batteryPercentage: null, estimatedRange: '--', status: 'unknown' });
+    } finally {
+      this.statusPending = false;
+    }
   },
 
-  startTimerCount: function() {
-    let seconds = 0;
-    const that = this;
+  toggleRemoteControl() {
+    const enabled = !this.data.remoteControlEnabled;
+    this.setData({ remoteControlEnabled: enabled });
+    if (!enabled && deviceUrl) this.submitDeviceCommand(0);
+  },
 
-    this.timeCountTimer = setInterval(() => {
-      seconds++;
-      const hours = Math.floor(seconds / 3600);
-      const minutes = Math.floor((seconds % 3600) / 60);
-      const secs = seconds % 60;
+  sendRemoteDirection(event) {
+    const command = Number(event.currentTarget.dataset.command);
+    if (!this.data.remoteControlEnabled || ![0, 1, 2, 3, 4].includes(command)) return;
+    if (!deviceUrl) {
+      wx.showToast({ title: '演示操作 · 指令未发送', icon: 'none' });
+      return;
+    }
+    if (command !== 0 && this.data.connectStatus !== 'connected') {
+      wx.showToast({ title: '设备未连接', icon: 'none' });
+      return;
+    }
+    this.submitDeviceCommand(command);
+  },
 
-      const timeString =
-        (hours < 10 ? '0' + hours : hours) + ':' +
-        (minutes < 10 ? '0' + minutes : minutes) + ':' +
-        (secs < 10 ? '0' + secs : secs);
-
-      that.setData({
-        connectedTime: timeString
-      });
-    }, 1000);
+  async submitDeviceCommand(command) {
+    if (this.commandPending) {
+      if (command === 0) this.stopPending = true;
+      return;
+    }
+    this.commandPending = true;
+    try {
+      const result = await deviceCommand(command);
+      wx.showToast({ title: result.simulated ? '已记录模拟指令' : '控制请求已送达', icon: 'none' });
+    } catch (error) {
+      wx.showToast({ title: error.message, icon: 'none' });
+    } finally {
+      this.commandPending = false;
+      if (this.stopPending) {
+        this.stopPending = false;
+        this.submitDeviceCommand(0);
+      }
+    }
   },
 
   toggleTracking: function() {
@@ -523,13 +550,10 @@ Page({
     });
 
     if (isTracking) {
-      this.moveToLocation();
-      wx.showToast({
-        title: '已开启位置跟踪',
-        icon: 'success',
-        duration: 1500
-      });
+      this.startLocationTracking();
     } else {
+      mapService.stopLocationChangeListening();
+      this.setData({ isRecordingRoute: false, currentSpeed: '--' });
       wx.showToast({
         title: '已关闭位置跟踪',
         icon: 'none',
@@ -601,6 +625,8 @@ Page({
 
   addPositionToHistory: function(lat, lon) {
     const historyPositions = this.data.historyPositions;
+    const lastPos = historyPositions[historyPositions.length - 1];
+    if (lastPos && lastPos.latitude === lat && lastPos.longitude === lon) return;
 
     historyPositions.push({
       latitude: lat,
@@ -654,6 +680,10 @@ Page({
   },
 
   toggleRouteRecording: function() {
+    if (!this.data.isTracking || !this.data.positionReady) {
+      wx.showToast({ title: '请先开启手机跟踪并获取位置', icon: 'none' });
+      return;
+    }
     const isRecording = !this.data.isRecordingRoute;
 
     if (isRecording && this.data.historyPositions.length === 0) {
