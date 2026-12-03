@@ -3,7 +3,7 @@
 对应固件：firmware/wheelchair_controller.ino（协议表见 README"硬件与固件"一节）。
 
 职责与固件安全机制的配合：
-  - set_intent("左转"/"前进"/"右转"/"停") → 翻译成协议字母 L/F/R/S 立即下发
+  - set_intent("左转"/"前进"/"右转"/"后退"/"停") → 翻译成协议字母 L/F/R/B/S 立即下发
   - update(now) 每帧调用：当前指令每 1 秒重发一次（固件 3 秒收不到指令会自动急停，
     这里留 3 倍余量）、每 2 秒发一次 GET_DATA 收电池回报、随时接收固件消息
   - 低电双重保险：固件本身会拒绝非停止指令；本模块收到低电信号后也会把意图强制为"停"
@@ -25,11 +25,24 @@ LOW_BATTERY_ENTER_V = 19.0      # 电压跌破它 → 视为低电（与固件�
 LOW_BATTERY_EXIT_V = 19.5       # 回升超过它 → 解除低电（迟滞，方向同固件）
 
 # 界面意图 → 固件协议字母
-COMMAND_MAP = {"左转": "L", "右转": "R", "前进": "F", "停": "S"}
+# 【修正 2026-12-02】补上 "后退": "B"。原来漏了这一项，后退模式的界面显示正常，
+# 但 set_intent("后退") 查不到映射 → 记一条"未知意图"就把指令丢掉了，
+# 串口一条都看不到（而 VALID_COMMANDS / COMMAND_NAMES 里本来就有 B，所以更难发现）。
+COMMAND_MAP = {"左转": "L", "右转": "R", "前进": "F", "后退": "B", "停": "S"}
 VALID_COMMANDS = {"S", "F", "B", "L", "R", "3", "4"}
+
+# 终端回显时把字母翻回中文，方便对照
+COMMAND_NAMES = {"F": "前进", "B": "后退", "L": "左转", "R": "右转", "S": "停"}
 
 FIRMWARE_LOW_MSG = "Low battery voltage, please charge"
 FIRMWARE_RECOVERED_MSG = "Battery voltage recovered"
+
+# 终端回显开关：把每一条真正写进串口的指令打到终端（见 _echo）。
+# 需要在别的脚本里关掉时，import 后直接改 serial_link.ECHO_COMMANDS = False。
+ECHO_COMMANDS = True
+# 心跳是"每秒重发同一条指令"，刷屏会把真正的方向变化淹没。
+# True = 心跳也打（调试串口通断时用）；False = 只打"指令发生变化"那一次和 GET_DATA 回报。
+ECHO_HEARTBEAT = False
 
 
 @dataclass(frozen=True)
@@ -111,13 +124,17 @@ class WheelchairLink:
             self._last_error = f"无法打开串口 {self._port_path}：{exc}"
 
     def set_intent(self, intent, now: float | None = None) -> None:
-        """设定运动意图（"左转"/"前进"/"右转"/"停" 或协议字母），变化时立即下发。
+        """设定运动意图（"左转"/"前进"/"右转"/"后退"/"停" 或协议字母），变化时立即下发。
 
         低电时除停止外的意图都会被强制为"停"（固件端也会再拦一次，双保险）。
         """
         letter = COMMAND_MAP.get(intent, str(intent).strip().upper())
         if letter not in VALID_COMMANDS:
             self._last_error = f"未知意图：{intent!r}"
+            # 【新增 2026-12-02】同时打到终端。原来只记进 _last_error，界面上完全看不出来，
+            # 表现为"界面显示后退、串口一条指令都没有"，很难查（COMMAND_MAP 漏 B 就是这么藏了两天）。
+            if ECHO_COMMANDS:
+                print(f"[{'':>9s}] ✗ 未知意图被丢弃：{intent!r}（检查 COMMAND_MAP）", flush=True)
             return
         if self._is_low and letter != "S":
             self._last_error = "低电量：意图已强制为停止"
@@ -131,8 +148,12 @@ class WheelchairLink:
         """每帧调用：心跳重发、GET_DATA 轮询、接收固件消息。返回本帧 LinkStatus。"""
         if self._connected:
             if self._intent and now - self._last_sent_at >= self._heartbeat_interval:
-                self._send(self._intent, now)                    # 心跳
-            if now - self._last_poll_at >= self._battery_poll_interval:
+                self._heartbeat(now)                             # 心跳
+            # GET_DATA 用"第一次调用时才起算"：否则 -inf 会让它在第一帧立刻发，
+            # 而帧时间戳是进程内相对时间（可能才 0.01 秒），看起来就像"刚开就查了一次电池"。
+            if self._last_poll_at == float("-inf"):
+                self._last_poll_at = now
+            elif now - self._last_poll_at >= self._battery_poll_interval:
                 self._last_poll_at = now
                 self._send("GET_DATA", now, resets_heartbeat=False)
         self._drain()
@@ -152,16 +173,57 @@ class WheelchairLink:
 
     # ---- 内部实现 ----
     def _send(self, letter: str, now: float, *, resets_heartbeat: bool = True) -> None:
-        if self._connected and self._port is not None:
+        """resets_heartbeat=False 只有 GET_DATA 用；心跳由 update() 判断后单独传 heartbeat=True。"""
+        self._write(letter, now, heartbeat=False)
+        if resets_heartbeat:
+            self._last_sent_at = now
+
+    def _heartbeat(self, now: float) -> None:
+        """心跳：把当前意图原样重发一次，只是刷新固件的 3 秒超时。"""
+        self._write(self._intent, now, heartbeat=True)
+        self._last_sent_at = now
+
+    def _write(self, letter: str, now: float, *, heartbeat: bool) -> None:
+        written = False
+        simulated = not (self._connected and self._port is not None)
+        if not simulated:
             try:
                 self._port.write((letter + "\n").encode("ascii"))
+                written = True
             except Exception as exc:  # noqa: BLE001 —— 设备拔掉等情况
                 self._connected = False
                 self._last_error = f"串口写入失败：{exc}"
+                self._echo(letter, now, written=False, heartbeat=heartbeat, simulated=False)
                 return
         self._send_count += 1                # 模拟模式也计数（界面显示"已发 N 条"）
-        if resets_heartbeat:
-            self._last_sent_at = now
+        self._echo(letter, now, written=written, heartbeat=heartbeat, simulated=simulated)
+
+    @staticmethod
+    def _echo(letter: str, now: float, *, written: bool, heartbeat: bool,
+              simulated: bool) -> None:
+        """把这一条指令打到终端，一眼看清"电脑到底给板子发了什么、什么时候发的"。
+
+        三档状态一眼可分：
+          ·  模拟模式：逻辑上该发，但没真发（跟硬件无关，不是错误）
+          ✗  真该发却写失败（串口出错 / 线掉了）
+          →  正常下发；心跳则是 ↻ 打头
+        心跳默认静音，否则每秒一条 "F 前进" 会把方向变化淹掉。
+        """
+        if not ECHO_COMMANDS:
+            return
+        if heartbeat and not ECHO_HEARTBEAT:
+            return
+        name = "查电池" if letter == "GET_DATA" else COMMAND_NAMES.get(letter, "")
+        if simulated:
+            tag = "·"
+        elif not written:
+            tag = "✗"
+        elif heartbeat:
+            tag = "↻"
+        else:
+            tag = "→"
+        detail = "GET_DATA 查电池" if letter == "GET_DATA" else f"{letter} {name}".strip()
+        print(f"[{now:9.2f}s] {tag} {detail}", flush=True)
 
     def _drain(self) -> None:
         """把串口里已到达的字节全部收下来，按行交给 _handle_line。非阻塞。"""
@@ -184,6 +246,10 @@ class WheelchairLink:
         """处理固件发来的一行：BATTERY 回报 / 低电消息 / 其他消息。"""
         if not line:
             return
+        # 回显固件说了什么：发出去只是"发出了"，这行才是板子的回应。
+        # 电池回报每 2 秒一次，只打电压和百分比，不刷屏。
+        if ECHO_COMMANDS:
+            print(f"[{'':>9s}] ← 板子: {line}", flush=True)
         if line.startswith("BATTERY:"):
             try:
                 pct_text, v_text = line[len("BATTERY:"):].split(",")

@@ -51,11 +51,25 @@ def test_panel_and_cards_draw_pixels():
 
 
 def test_progress_bar_fills_with_progress():
+    """进度条画在 BAR_X1..BAR_X2、y=96..104 那一带。
+
+    这里不写死行号 84：布局一改（比如加了一行俯仰），魔数就对不上，
+    测试会以一个和"进度条逻辑"无关的理由失败。改为按绘制矩形自己取样本：
+    底槽是 BAR_BG (62,62,70)，满进度时应该被填充色盖住。
+    """
+    import gaze_blink_confirm_demo as demo
+
+    y = 96 + 4                            # 底槽 8px 高，取中间一行避开边缘抗锯齿
+    x1, x2 = demo.BAR_X1 + 5, demo.BAR_X2 - 5
     empty = render_overlay(np.zeros((540, 960, 3), dtype=np.uint8),
                            make_status("校准", None, cal=0.0), now=0.0, fps=30.0, link_info=None)
     full = render_overlay(np.zeros((540, 960, 3), dtype=np.uint8),
                           make_status("校准", None, cal=1.0), now=0.0, fps=30.0, link_info=None)
-    row_empty = empty[84, 70:330]         # 进度条所在的一行
-    row_full = full[84, 70:330]
-    assert int(np.count_nonzero(np.all(row_empty == np.array((62, 62, 70), dtype=np.uint8), axis=1))) > 200
-    assert int(np.count_nonzero(np.all(row_full == np.array((62, 62, 70), dtype=np.uint8), axis=1))) == 0
+    bar_bg = np.array(demo.BAR_BG, dtype=np.uint8)
+
+    def bg_pixels(frame):
+        row = frame[y, x1:x2]
+        return int(np.count_nonzero(np.all(row == bar_bg, axis=1)))
+
+    assert bg_pixels(empty) > (x2 - x1) * 0.9, "空进度时应几乎全是底槽色"
+    assert bg_pixels(full) == 0, "满进度时底槽应被填充色完全盖住"
