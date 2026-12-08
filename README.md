@@ -1,8 +1,8 @@
 # wheerchair_mediapipe
 
-眼控轮椅原型。本仓库的 `chen/main` 包含微信小程序、Flask 网页和设备服务、Java 账号服务、MediaPipe 视觉程序，以及 STM32 和 Arduino 固件。视觉和设备服务默认使用模拟。
+眼控轮椅原型。本仓库的 `feature_chen` 包含微信小程序、Flask 网页和设备服务、Java 账号服务、MediaPipe 视觉程序，以及 STM32 和 Arduino 固件。视觉和设备服务默认使用模拟。
 
-The `chen/main` branch of this eye-controlled wheelchair prototype includes a WeChat mini-program, Flask web and device services, a Java account service, MediaPipe demos, and STM32 and Arduino firmware. The vision demos and device service default to simulation.
+The `feature_chen` branch of this eye-controlled wheelchair prototype includes a WeChat mini-program, Flask web and device services, a Java account service, MediaPipe demos, and STM32 and Arduino firmware. The vision demos and device service default to simulation.
 
 ## 从这里开始 / Start here
 
@@ -14,6 +14,8 @@ The `chen/main` branch of this eye-controlled wheelchair prototype includes a We
 | 检查摄像头 / Check the camera | [摄像头预览 / Camera preview](src/camera/camera_preview.py) |
 | 查看人脸和手部关键点 / Inspect face and hand landmarks | [关键点预览 / Landmark preview](src/vision/landmarks_preview.py) |
 | 演示视线与眨眼交互 / Run the gaze and blink demo | [主程序 / Demo entry point](src/interaction/gaze_blink_confirm_demo.py) |
+| 预览二维视线落点与轨迹 / Preview 2D gaze points and trails | [视线轨迹实验 / Gaze trace demo](gaze_trace_demo/README.md) |
+| 测试 SSD1309 点屏与串口落点 / Test the OLED and UART gaze receiver | [STM32 点屏 / Screen test](firmware/screen_stm32/README.md) · [视线接收 / Gaze receiver](firmware/gaze_receiver/README.md) |
 | 同屏检测手部与眼睛并演示方向指令 / Preview hands and eyes with direction commands | [手眼预览 / Hand and eye preview](src/interaction/hand_eye_preview.py) |
 | 用键盘测试方向指令 / Test direction commands from the keyboard | [键盘模式 / Keyboard mode](docs/PROJECT.md#键盘模式--keyboard-mode) |
 | 了解网页、设备接口和指令记录 / Inspect the dashboard, device API, and command history | [网页和设备服务 / Web and device services](#网页和设备服务--web-and-device-services) |
@@ -61,11 +63,11 @@ The `web` and `device` commands run the same Flask script. The web profile uses 
 | 分支 / Branch | 用途 / Purpose |
 |---|---|
 | `main` | 本仓库的 MediaPipe 基线 / Baseline for this repository's MediaPipe implementation |
-| `chen/main` | 从本仓库 `main` 建立的 Chen 开发主线 / Chen's development branch based on this repository's `main` |
+| `feature_chen` | 从本仓库 `main` 建立的 Chen 开发主线 / Chen's development branch based on this repository's `main` |
 
-项目文档中的 `chen` 指原仓库的历史分支。`chen/main` 的起点是本仓库的 MediaPipe 代码。
+项目文档中的 `chen` 指原仓库的历史分支。`feature_chen` 的起点是本仓库的 MediaPipe 代码。
 
-The `chen` branch mentioned in the project notes refers to the original repository. The `chen/main` branch starts from the MediaPipe code in this repository.
+The `chen` branch mentioned in the project notes refers to the original repository. The `feature_chen` branch starts from the MediaPipe code in this repository.
 
 ## 视觉演示与离线测试 / Vision demos and offline tests
 
