@@ -2,9 +2,9 @@
 
 ## 当前代码 / Current code
 
-本仓库的 `chen/main` 从 MediaPipe 基线 `main` 建立，现已纳入小程序、Java/MySQL 账号、Flask 网页与设备服务、视觉程序和 STM32 主控源码。运行位置和调用关系见[代码结构](../README.md#代码结构--code-structure)，配置、启动和验证状态见[部署指南](../deploy/README.md)。
+本仓库的 `main` 集成 `feature_chen` 和 `feature_huang`，包含小程序、Java/MySQL 账号、Flask 网页与设备服务、眼控演示、Arduino 和 STM32 主控，以及 SSD1309 点屏和视线坐标接收工程。运行位置和调用关系见[代码结构](../README.md#代码结构--code-structure)，配置、启动和验证状态见[部署指南](../deploy/README.md)。
 
-This repository's `chen/main` builds on the MediaPipe `main` branch and includes the mini-program, Java/MySQL accounts, Flask web and device services, vision demos, and STM32 controller source. See the [code structure](../README.md#代码结构--code-structure) and the [deployment guide](../deploy/README.md) for runtime locations, configuration, and verification status.
+The `main` branch integrates `feature_chen` and `feature_huang`. It includes the mini-program, Java/MySQL accounts, Flask web and device services, gaze demos, Arduino and STM32 controllers, and the SSD1309 screen test and gaze receiver. See the [code structure](../README.md#代码结构--code-structure) and the [deployment guide](../deploy/README.md) for runtime locations, configuration, and verification status.
 
 ## 原项目封存记录 / Original project shelving record
 
@@ -80,9 +80,9 @@ python .\src\interaction\gaze_continuous_demo.py
 离线测试覆盖起步确认、倒车、急停、丢脸锁停和串口回显。测试使用合成关键点和假串口。
 Offline tests use synthetic landmarks and a fake serial port to cover start confirmation, reverse, emergency stop and face-loss handling.
 
-## 交互设计
+## 连续驾驶的交互设计
 
-用"注视 + 眨眼"替代摇杆。**当前默认是连续驾驶模式**（`DRIVE_MODE = "continuous"`，2026-12-01 按实机试用反馈重做）：
+以下操作适用于 `gaze_continuous_demo.py`（`DRIVE_MODE = "continuous"`）。根目录列出的主眼动演示使用注视选方向、眨眼确认。
 
 1. **校准（3 秒）**：睁眼看屏幕正中间，程序量出你自己的"睁眼基线"，并派生出两条判定线（闭眼线 / 睁眼线）。
    每个人的眼型、眼镜、坐姿距离都不同，所以阈值必须由本人现场标定，不能写死。
@@ -133,6 +133,7 @@ wheerchair_mediapipe/
 │  │  ├─ blink_preview.py             第 3 步：眨眼校准与计数（已重构，含测试）
 │  │  ├─ gaze_direction_preview.py    第 4 步：视线方向选择（左 / 中 / 右）
 │  │  ├─ gaze_blink_confirm_demo.py   第 5 步：视线选方向 + 眨眼确认（界面美化版，接串口层）
+│  │  ├─ gaze_continuous_demo.py      连续驾驶、倒车、急停和丢脸锁停
 │  │  ├─ hand_eye_preview.py         同帧显示手势和眼睛，输出眼动确认指令
 │  │  ├─ keyboard_serial.py           Windows 终端键盘输入与方向指令
 │  │  ├─ *_state.py                   眨眼、视线方向和眨眼确认状态机
@@ -141,7 +142,10 @@ wheerchair_mediapipe/
 │     ├─ serial_mode.py               选择模拟或实际串口
 │     └─ serial_link.py               串口输出层：意图→指令、心跳、电池、低电锁（默认模拟）
 ├─ tests/                             pytest：眨眼判定 / 串口链路 / 界面渲染 + 模型冒烟测试
+├─ gaze_trace_demo/                   二维视线轨迹和串口坐标发送
 ├─ firmware/
+│  ├─ screen_stm32/                  SSD1309 点屏测试
+│  ├─ gaze_receiver/                 串口坐标接收与九宫格显示
 │  ├─ wheelchair_controller/        Arduino 修订版固件，协议 wheelchair
 │  └─ eye_gesture_control/
 │     └─ ardino_demo/ardino_demo.ino 原始电机测试草图，协议 motor-test
@@ -435,6 +439,7 @@ wheerchair_mediapipe/
 │  │  ├─ blink_preview.py             Step 3: Blink calibration and counting (refactored, with tests)
 │  │  ├─ gaze_direction_preview.py    Step 4: Gaze direction selection (left / center / right)
 │  │  ├─ gaze_blink_confirm_demo.py   Step 5: Gaze selects direction + blink confirmation (restyled UI, wired to the serial layer)
+│  │  ├─ gaze_continuous_demo.py      Continuous driving, reverse, emergency stop, and face-loss lock
 │  │  ├─ hand_eye_preview.py         Gesture and eye preview with gaze-confirmed direction commands
 │  │  ├─ keyboard_serial.py           Windows terminal input and direction commands
 │  │  ├─ *_state.py                   Blink, gaze direction, and blink confirmation state machines
@@ -443,7 +448,10 @@ wheerchair_mediapipe/
 │     ├─ serial_mode.py               Choose simulation or physical serial output
 │     └─ serial_link.py               Serial output layer: intent→command, heartbeat, battery, low-battery lock (simulated by default)
 ├─ tests/                             pytest: blink logic / serial link / UI rendering + model smoke test
+├─ gaze_trace_demo/                   2D gaze trail and serial coordinates
 ├─ firmware/
+│  ├─ screen_stm32/                  SSD1309 screen test
+│  ├─ gaze_receiver/                 UART gaze receiver and grid display
 │  ├─ wheelchair_controller/        Revised Arduino controller, using the wheelchair protocol
 │  └─ eye_gesture_control/
 │     └─ ardino_demo/ardino_demo.ino Original motor-test sketch

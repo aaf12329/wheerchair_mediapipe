@@ -33,7 +33,8 @@ The `main` branch of this eye-controlled wheelchair prototype integrates both de
 | [`src/server.py`](src/server.py)、[`src/web_auth.py`](src/web_auth.py)、[`src/templates/`](src/templates/)、[`src/static/`](src/static/) | Flask 跑在电脑或服务器，页面跑在浏览器 / Flask on a PC or server, UI in the browser | Python、HTML、JS、CSS。网页、会话、状态查询和指令记录。网页登录与注册转交 Java / Dashboard, sessions, status, and command history. Flask forwards login and registration to Java. |
 | [`src/server.py`](src/server.py)、[`src/hardware/`](src/hardware/) | 轮椅侧电脑或香橙派 / Wheelchair-side PC or Orange Pi | Python。设备 HTTP 接口接收指令，串口层处理协议、心跳和电池回包 / Device HTTP commands, serial protocol, heartbeats, and battery replies. |
 | [`src/camera/`](src/camera/)、[`src/vision/`](src/vision/)、[`src/interaction/`](src/interaction/)、[`models/`](models/) | 接摄像头的电脑 / Camera host | Python、MediaPipe、ONNX。读帧、检测关键点、判断注视和眨眼、预览手势，确认后可发串口指令 / Frame input, landmarks, gaze and blink, gesture preview, and confirmed serial commands. |
-| [`firmware/`](firmware/) | STM32F103C8T6 或 Arduino 主控板 / STM32F103C8T6 or Arduino MCU | C、C++。处理串口、电机驱动和电池采样 / Serial input, motor drive, and battery sampling. |
+| [`gaze_trace_demo/`](gaze_trace_demo/) | 接摄像头的电脑 / Camera host | Python。九点校准、视线轨迹与可选的 OLED 坐标输出 / Nine-point calibration, gaze trails, and optional coordinate output to the OLED. |
+| [`firmware/`](firmware/) | STM32F103C8T6 或 Arduino / STM32F103C8T6 or Arduino | C、C++。含轮椅主控、SSD1309 点屏和视线坐标接收工程 / Wheelchair controllers, SSD1309 display test, and gaze receiver. |
 | [`deploy/`](deploy/)、[`tests/`](tests/) | 部署或开发电脑 / Deployment or dev host | Python、JSON。统一配置、启动各组件和运行离线测试 / Shared configuration, component launcher, and offline tests. |
 
 ```text
@@ -63,7 +64,7 @@ The `web` and `device` commands run the same Flask script. The web profile uses 
 
 | 分支 / Branch | 用途 / Purpose |
 |---|---|
-| `main` | 本仓库的 集成分支 / Integration branch |
+| `main` | 本仓库的集成分支 / Integration branch |
 | `feature_chen` | 从本仓库 `main` 建立的 Chen 开发主线 / Chen's development branch based on this repository's `main` |
 | `feature_huang` | 连续眼控驾驶、后退和急停 / Continuous gaze driving, reversing, and emergency stop |
 

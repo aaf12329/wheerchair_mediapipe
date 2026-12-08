@@ -14,7 +14,7 @@
 
 ## 2. 分支与项目结构
 
-`main` 是本仓库的 MediaPipe 基线，`chen/main` 是 Chen 开发分支。分支状态以当前 Git 引用和根目录 README 为准。
+`main` 是集成分支，`feature_chen` 和 `feature_huang` 是开发分支。分支状态以当前 Git 引用和根目录 README 为准。
 
 | 路径 | 职责 |
 |---|---|
@@ -27,14 +27,15 @@
 | `src/interaction/` | 预览入口、`*_state.py` 状态机、键盘和方向下发 |
 | `src/hardware/` | 输出模式、串口协议、心跳、电池状态与低电锁 |
 | `src/common/` | 公共路径、窗口、按键去抖和中文字体 |
-| `firmware/` | Arduino 与 STM32F103C8T6 控制器固件 |
+| `gaze_trace_demo/` | 二维视线坐标校准、滤波、轨迹预览和可选串口发送 |
+| `firmware/` | Arduino 和 STM32 轮椅主控，以及 STM32 点屏和视线坐标接收工程 |
 | `deploy/` | 启动器、配置示例和依赖清单 |
 | `tests/` | 离线行为验证与模型/渲染冒烟测试 |
 | `models/` | 运行所需模型 |
 | `data/` | 录像、截图及实验输出 |
 | `Related_materials/` | 参考固件与项目资料 |
 
-直接启动视觉脚本并指定串口时，默认使用 `firmware/eye_gesture_control/ardino_demo/ardino_demo.ino` 的 `motor-test` 协议。修订版 Arduino 和 STM32 使用 `wheelchair` 协议，也是部署启动器的默认串口协议。修改 Arduino 草图时保持文件夹与 `.ino` 同名。
+直接启动眨眼确认或手眼预览脚本并指定串口时，默认使用 `firmware/eye_gesture_control/ardino_demo/ardino_demo.ino` 的 `motor-test` 协议。修订版 Arduino 和 STM32 使用 `wheelchair` 协议，也是部署启动器的默认串口协议。连续驾驶演示使用 `wheelchair` 协议。OLED 视线坐标使用独立的 [115200 波特坐标协议](../gaze_trace_demo/README.md#通过串口发给-stm32)。修改 Arduino 草图时保持文件夹与 `.ino` 同名。
 
 ## 3. 分层与调用关系
 

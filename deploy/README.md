@@ -13,6 +13,8 @@
 | 数据库所在主机 | MySQL 8 | 启动 MySQL 服务，再运行 `mysql-init` | 保存用户及应用表，启动 Java 时由 Hibernate 创建或更新表结构。 |
 | 轮椅侧的电脑或香橙派 | [Flask · Python](../src/server.py) | `python deploy/run.py device`，默认 `127.0.0.1:9600` | 兼容轮椅设备 HTTP 协议，配置串口后才把动作下发到主控。 |
 | 接摄像头的电脑 | [MediaPipe / ONNX · Python](../src/interaction/hand_eye_preview.py) · [模型](../models/) | `python deploy/run.py vision` | 在本机处理摄像头或录像。配置实际串口后可把确认的指令发给主控。 |
+| 接摄像头的电脑 | [连续驾驶演示](../docs/PROJECT.md#连续驾驶演示--continuous-gaze-preview) · [视线轨迹](../gaze_trace_demo/README.md) | 运行下方[独立演示](#视觉与固件) | 连续驾驶演示默认模拟。视线轨迹默认在电脑显示，可将坐标发送至 OLED。 |
+| STM32 显示板 | [SSD1309 点屏](../firmware/screen_stm32/README.md) · [视线坐标接收](../firmware/gaze_receiver/README.md) | 使用 Keil 和 ARM Compiler 5 | 点屏工程显示固定像素。接收工程通过 115200、8N1 串口接收坐标，在九宫格上显示落点。 |
 | 轮椅主控板 | [STM32F103C8T6 · C](../firmware/stm32_wheelchair/) · [Arduino · C++](../firmware/wheelchair_controller/) | STM32 用 `python deploy/run.py stm32` 编译，Arduino 用各自的工程 | 接收 9600、8N1 串口指令，处理电机输出、停车、低电保护和电池回包。 |
 
 ```text
@@ -114,12 +116,25 @@ python deploy/run.py vision
 python deploy/run.py stm32
 ```
 
-STM32 编译需要 PlatformIO，默认输出在 `firmware/stm32_wheelchair/.pio/build/<环境>/firmware.bin`。产物包含本地配置中的 ADC 和电机极性设置。接线和台架验证见 [STM32 说明](../firmware/stm32_wheelchair/README.md)。
+轮椅 STM32 主控编译需要 PlatformIO，默认输出在 `firmware/stm32_wheelchair/.pio/build/<环境>/firmware.bin`。产物包含本地配置中的 ADC 和电机极性设置。接线和台架验证见 [STM32 说明](../firmware/stm32_wheelchair/README.md)。
+
+运行独立演示时，以下命令默认只在电脑上显示。
+
+```powershell
+python .\src\interaction\gaze_continuous_demo.py
+python .\gaze_trace_demo\preview.py
+```
+
+连续驾驶演示接修订版 Arduino 主控时使用 9600 波特的 `wheelchair` 协议。视线轨迹接 OLED 时使用 115200 波特的坐标协议。接线、启动参数和烧录入口见对应工程说明。
 
 ## 验证状态
 
 部署整理时已验证 Java/MySQL 的账号注册与登录、小程序账号请求、网页登录与设备服务模拟启动。STM32 的 `stm32f103c8_bench` 和 `stm32f103c8_motor_fixture` 两个环境均通过编译。小程序真机预览、STM32 烧录和实际电机与制动测试待验证。
 
+两条开发分支合并时，Python 离线测试通过 162 项，另有 1 项因缺少可用录像而跳过。SSD1309 点屏和视线接收两个 Keil 工程均通过编译，原始电机测试与修订版控制器两个草图均通过 Arduino Uno 编译。Python 发送端到 C 坐标解析器已通过模拟串口测试。此次验证未烧录或连接实际硬件。
+
 ## English quick start
 
 Use `python deploy/run.py init` to create a private local configuration, then edit `deploy/settings.local.json`. Start MySQL, run `mysql-init` and `accounts-build`, and run `accounts` and `web` in separate terminals. Use `mini-program` to generate the WeChat DevTools project configuration. Run `device` or `vision` on the hardware-side host, and use `stm32` to compile the controller firmware. The cloud web profile and default firmware build use simulated or disabled motor outputs.
+
+Run `python ./src/interaction/gaze_continuous_demo.py` or `python ./gaze_trace_demo/preview.py` for the standalone on-screen demos. See the [screen test](../firmware/screen_stm32/README.md) and [gaze receiver](../firmware/gaze_receiver/README.md) for Keil builds and wiring. The revised Arduino controller uses 9600 baud. The OLED gaze receiver uses a separate coordinate protocol at 115200 baud.
