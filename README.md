@@ -1,8 +1,8 @@
 # wheerchair_mediapipe
 
-眼控轮椅原型。本仓库的 `feature_chen` 包含微信小程序、Flask 网页和设备服务、Java 账号服务、MediaPipe 视觉程序，以及 STM32 和 Arduino 固件。视觉和设备服务默认使用模拟。
+眼控轮椅原型。`main` 整合两条开发分支，包含微信小程序、Flask 网页和设备服务、Java 账号服务、MediaPipe 视觉程序，以及 STM32 和 Arduino 固件。视觉和设备服务默认使用模拟。
 
-The `feature_chen` branch of this eye-controlled wheelchair prototype includes a WeChat mini-program, Flask web and device services, a Java account service, MediaPipe demos, and STM32 and Arduino firmware. The vision demos and device service default to simulation.
+The `main` branch of this eye-controlled wheelchair prototype integrates both development branches and includes a WeChat mini-program, Flask web and device services, a Java account service, MediaPipe demos, and STM32 and Arduino firmware. The vision demos and device service default to simulation.
 
 ## 从这里开始 / Start here
 
@@ -14,6 +14,7 @@ The `feature_chen` branch of this eye-controlled wheelchair prototype includes a
 | 检查摄像头 / Check the camera | [摄像头预览 / Camera preview](src/camera/camera_preview.py) |
 | 查看人脸和手部关键点 / Inspect face and hand landmarks | [关键点预览 / Landmark preview](src/vision/landmarks_preview.py) |
 | 演示视线与眨眼交互 / Run the gaze and blink demo | [主程序 / Demo entry point](src/interaction/gaze_blink_confirm_demo.py) |
+| 模拟连续驾驶、后退与急停 / Simulate continuous steering, reverse and emergency stops | [连续驾驶说明 / Continuous gaze preview](docs/PROJECT.md#连续驾驶演示--continuous-gaze-preview) |
 | 预览二维视线落点与轨迹 / Preview 2D gaze points and trails | [视线轨迹实验 / Gaze trace demo](gaze_trace_demo/README.md) |
 | 测试 SSD1309 点屏与串口落点 / Test the OLED and UART gaze receiver | [STM32 点屏 / Screen test](firmware/screen_stm32/README.md) · [视线接收 / Gaze receiver](firmware/gaze_receiver/README.md) |
 | 同屏检测手部与眼睛并演示方向指令 / Preview hands and eyes with direction commands | [手眼预览 / Hand and eye preview](src/interaction/hand_eye_preview.py) |
@@ -62,8 +63,9 @@ The `web` and `device` commands run the same Flask script. The web profile uses 
 
 | 分支 / Branch | 用途 / Purpose |
 |---|---|
-| `main` | 本仓库的 MediaPipe 基线 / Baseline for this repository's MediaPipe implementation |
+| `main` | 本仓库的 集成分支 / Integration branch |
 | `feature_chen` | 从本仓库 `main` 建立的 Chen 开发主线 / Chen's development branch based on this repository's `main` |
+| `feature_huang` | 连续眼控驾驶、后退和急停 / Continuous gaze driving, reversing, and emergency stop |
 
 项目文档中的 `chen` 指原仓库的历史分支。`feature_chen` 的起点是本仓库的 MediaPipe 代码。
 

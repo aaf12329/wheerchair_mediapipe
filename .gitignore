@@ -239,3 +239,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# 本地 IDE 与手工备份目录（不进版本库）
+/.idea/
+EyeWheelchairProject.bak_*/

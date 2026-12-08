@@ -18,7 +18,7 @@ git config --global user.email "你的邮箱"        # 建议用注册 GitHub �
 
 ```bash
 # 第一次:克隆到本地
-git clone --branch chen/main https://github.com/aaf12329/wheerchair_mediapipe.git
+git clone --branch feature_chen https://github.com/aaf12329/wheerchair_mediapipe.git
 cd wheerchair_mediapipe
 
 # 以后每次开始干活前:拉取最新代码
@@ -29,12 +29,13 @@ git pull
 
 | 分支 | 谁用 | 规则 |
 |---|---|---|
-| `main` | MediaPipe 基线 | 由仓库所有者维护和合并 |
-| `chen/main` | Chen 开发主线，含小程序、服务和 STM32 工程 | 推送由仓库所有者执行 |
+| `main` | 两条开发线的集成分支 | 由仓库所有者维护和合并 |
+| `feature_chen` | Chen 开发主线，含小程序、服务和 STM32 工程 | 推送由仓库所有者执行 |
+| `feature_huang` | 初建开发分支，含连续驾驶、倒车与急停 | 推送由仓库所有者执行 |
 
 ```bash
 # 切到 Chen 开发分支
-git switch chen/main
+git switch feature_chen
 
 # 看看当前在哪个分支、本地有哪些分支
 git branch -a
@@ -58,10 +59,10 @@ git pull                      # ④ 拉别人的更新(在 main 上时尤其重�
 先用 `git remote -v` 和 `git status --short --branch` 确认 fork 和当前分支。从上面的克隆命令取得仓库时，`origin` 指向 fork。如果本地把 fork 命名为 `fork`，用对应的远程名。
 
 ```bash
-git push origin chen/main:chen/main
+git push origin feature_chen:feature_chen
 ```
 
-该命令将本地 `chen/main` 的提交更新到 fork 的同名分支。未提交的文件改动仍保留在本地。
+该命令将本地 `feature_chen` 的提交更新到 fork 的同名分支。未提交的文件改动仍保留在本地。
 
 ## 4. 提交信息怎么写 ★(中英双语,本仓库格式)
 
@@ -117,6 +118,6 @@ git commit
 | 切分支 | `git switch 分支名` |
 | 新建并切换 | `git switch -c 新分支名` |
 | 查看远程地址与上游分支 | `git remote -v` / `git branch -vv` |
-| 推送 Chen 开发分支（所有者） | `git push origin chen/main:chen/main`（确认 `origin` 指向 fork） |
+| 推送 Chen 开发分支（所有者） | `git push origin feature_chen:feature_chen`（确认 `origin` 指向 fork） |
 | 撤销最近一次 commit(保留改动) | `git reset --soft HEAD~1` |
 | 丢弃某文件未提交的改动 | `git restore 文件名` |

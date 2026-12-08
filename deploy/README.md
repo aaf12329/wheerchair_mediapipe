@@ -1,6 +1,6 @@
 # 部署与配置 / Deployment and configuration
 
-以下命令均在 [`chen/main` 源码](https://github.com/aaf12329/wheerchair_mediapipe/tree/chen/main) 的仓库根目录执行。模块职责与调用关系见[根目录代码结构](../README.md#代码结构--code-structure)。
+以下命令在仓库根目录执行。模块职责与调用关系见[根目录代码结构](../README.md#代码结构--code-structure)。
 
 ## 每一端在哪里跑
 

@@ -14,7 +14,10 @@ LOW_BATTERY_ENTER_V = 19.0      # 电压跌破它 → 视为低电（与固件�
 LOW_BATTERY_EXIT_V = 19.5       # 回升超过它 → 解除低电（迟滞，方向同固件）
 
 # 界面意图 → 固件协议字母
-COMMAND_MAP = {"左转": "L", "右转": "R", "前进": "F", "停": "S"}
+COMMAND_MAP = {"左转": "L", "右转": "R", "前进": "F", "后退": "B", "停": "S"}
+COMMAND_NAMES = {letter: intent for intent, letter in COMMAND_MAP.items()}
+ECHO_COMMANDS = True
+ECHO_HEARTBEAT = False
 VALID_COMMANDS = {"S", "F", "B", "L", "R", "3", "4"}
 
 FIRMWARE_LOW_MSG = "Low battery voltage, please charge"
@@ -74,6 +77,8 @@ class WheelchairLink:
         heartbeat_interval: float = HEARTBEAT_INTERVAL,
         battery_poll_interval: float = BATTERY_POLL_INTERVAL,
         port_factory=None,
+        trace_commands: bool = False,
+        defer_first_battery_poll: bool = False,
     ) -> None:
         if firmware is None:
             firmware = MOTOR_TEST_FIRMWARE if port is not None else "wheelchair"
@@ -86,7 +91,9 @@ class WheelchairLink:
         self._baudrate = baudrate
         self._heartbeat_interval = heartbeat_interval
         self._battery_poll_interval = battery_poll_interval
-        self._port_factory = port_factory  # None → 用 pyserial
+        self._port_factory = port_factory
+        self._trace_commands = trace_commands
+        self._defer_first_battery_poll = defer_first_battery_poll
         self._port = None
         self._mode = "模拟"
         self._connected = False
@@ -139,8 +146,12 @@ class WheelchairLink:
         command = COMMAND_MAP.get(intent, str(intent).strip().upper())
         letter = self._protocol.commands.get(command)
         if letter is None:
-            self._last_error = f"{self._firmware} 固件不支持指令：{intent}"
-            print(f"[指令] {self._last_error}", flush=True)
+            if command not in VALID_COMMANDS and command not in PROTOCOLS[MOTOR_TEST_FIRMWARE].commands:
+                self._last_error = f"未知意图：{intent!r}"
+            else:
+                self._last_error = f"{self._firmware} 固件不支持指令：{intent}"
+            if ECHO_COMMANDS:
+                print(f"[指令] {self._last_error}", flush=True)
             return
         duration = self._protocol.pulse_seconds.get(command)
         if self._is_low and letter != "S":
@@ -163,10 +174,13 @@ class WheelchairLink:
         self._drain(now)
         if self._connected:
             if self._protocol.heartbeat and self._intent and now - self._last_sent_at >= self._heartbeat_interval:
-                self._send(self._intent, now)                    # 心跳
-            if self._protocol.battery and now - self._last_poll_at >= self._battery_poll_interval:
-                self._last_poll_at = now
-                self._send("GET_DATA", now, resets_heartbeat=False)
+                self._send(self._intent, now, heartbeat=True)
+            if self._protocol.battery:
+                if self._defer_first_battery_poll and self._last_poll_at == float("-inf"):
+                    self._last_poll_at = now
+                elif now - self._last_poll_at >= self._battery_poll_interval:
+                    self._last_poll_at = now
+                    self._send("GET_DATA", now, resets_heartbeat=False)
         return self._status()
 
     def close(self) -> None:
@@ -182,7 +196,7 @@ class WheelchairLink:
         self._connected = False
 
     # ---- 内部实现 ----
-    def _send(self, letter: str, now: float, *, resets_heartbeat: bool = True) -> None:
+    def _send(self, letter: str, now: float, *, resets_heartbeat: bool = True, heartbeat: bool = False) -> None:
         """发送一条协议指令，并在终端标明串口发送或模拟。"""
         if self._connected and self._port is not None:
             try:
@@ -193,6 +207,8 @@ class WheelchairLink:
             except Exception as exc:  # noqa: BLE001 —— 设备拔掉等情况
                 self._connected = False
                 self._last_error = f"串口写入失败：{exc}"
+                if self._trace_commands and ECHO_COMMANDS:
+                    print(f"[{now:9.2f}s] ✗ {letter}：{self._last_error}", flush=True)
                 return
             message = f"[串口 {self._mode}] 已发送 {letter}"
         else:
@@ -200,6 +216,14 @@ class WheelchairLink:
         self._send_count += 1                # 模拟模式也计数（界面显示"已发 N 条"）
         if resets_heartbeat:
             self._last_sent_at = now
+        if not ECHO_COMMANDS:
+            return
+        if self._trace_commands:
+            if heartbeat and not ECHO_HEARTBEAT:
+                return
+            tag = ("↻" if heartbeat else "→") if self._connected else "·"
+            name = "查电池" if letter == "GET_DATA" else COMMAND_NAMES.get(letter, "")
+            message = f"[{now:9.2f}s] {tag} {letter} {name}".rstrip()
         print(message, flush=True)
 
     def _drain(self, now: float) -> None:
@@ -223,6 +247,8 @@ class WheelchairLink:
         """处理固件发来的一行：BATTERY 回报 / 低电消息 / 其他消息。"""
         if not line:
             return
+        if self._trace_commands and ECHO_COMMANDS:
+            print(f"[板子] {line}", flush=True)
         if not self._protocol.battery:
             self._firmware_message = line
             return

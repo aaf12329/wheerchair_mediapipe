@@ -49,9 +49,9 @@ class FakeSerial:
         return b"".join(self.tx)
 
 
-def make_link(rx: bytes = b"", *, firmware: str | None = "wheelchair") -> tuple[WheelchairLink, FakeSerial]:
+def make_link(rx: bytes = b"", *, firmware: str | None = "wheelchair", **options) -> tuple[WheelchairLink, FakeSerial]:
     fake = FakeSerial()
-    link = WheelchairLink("COM9", firmware=firmware, port_factory=lambda port, **kw: fake)
+    link = WheelchairLink("COM9", firmware=firmware, port_factory=lambda port, **kw: fake, **options)
     link.open()
     if rx:
         # open() 会清空输入缓冲（清掉上次残留是正确行为），所以测试数据要在 open 之后灌
@@ -87,12 +87,53 @@ def test_simulated_mode_counts_without_serial():
 
 
 def test_intent_maps_to_protocol_letters():
-    assert COMMAND_MAP == {"左转": "L", "右转": "R", "前进": "F", "停": "S"}
     link, fake = make_link()
     link.set_intent("前进", now=0.0)
     assert sent_letters(fake) == ["F"]
     link.set_intent("左转", now=0.1)
     assert sent_letters(fake) == ["F", "L"]
+
+
+def test_every_ui_intent_has_a_protocol_letter():
+    """界面上所有会出现的意图，都必须能翻译成合法指令。
+
+    【新增 2026-12-02】原来这里写死断言 COMMAND_MAP 的完整内容，
+    漏了 "后退": "B" 却照样通过 —— 结果是后退模式界面显示正常、
+    串口一条指令都没有（set_intent 查不到映射就静默丢弃）。
+    现在改成结构性检查：拿界面真正会传的意图列表逐个走一遍，
+    任何一个翻不出来（_last_error 被置为"未知意图"）就失败。
+    """
+    ui_intents = ["左转", "右转", "前进", "后退", "停"]
+    link, fake = make_link()
+    for intent in ui_intents:
+        before = sent_letters(fake)
+        link.set_intent(intent, now=float(len(before)))
+        assert "未知意图" not in (link.last_error or ""), (
+            f"意图 {intent!r} 没有翻译成协议字母，检查 COMMAND_MAP"
+        )
+        assert len(sent_letters(fake)) > len(before), f"意图 {intent!r} 没有下发任何指令"
+
+
+def test_reverse_intent_sends_b():
+    """后退必须下发 "B"（固件 moveBackward 的指令），这是后退模式的唯一出口。"""
+    link, fake = make_link()
+    link.set_intent("后退", now=0.0)
+    assert sent_letters(fake) == ["B"]
+
+
+def test_unknown_intent_is_reported_not_silently_dropped(capsys, monkeypatch):
+    """未知意图要在终端报出来，不能只记进 last_error。
+
+    原来的实现静默丢弃，界面毫无提示，排查"界面后退、串口没指令"时完全看不到线索。
+    """
+    import hardware.serial_link as sl
+    monkeypatch.setattr(sl, "ECHO_COMMANDS", True)
+    link, fake = make_link()
+    link.set_intent("倒着走", now=0.0)          # 故意用不存在的意图
+    assert sent_letters(fake) == []
+    assert "未知意图" in link.last_error
+    out = capsys.readouterr().out
+    assert "未知意图" in out and "倒着走" in out, f"终端没有报出未知意图：{out!r}"
 
 
 def test_duplicate_intent_is_not_resent_immediately():
@@ -161,7 +202,60 @@ def test_terminal_does_not_report_unsent_serial_commands(capsys, monkeypatch, wr
 
 
 # ---------------------------- 电池回报与低电锁 ----------------------------
+def test_first_get_data_waits_full_interval():
+    """刚连上不能立刻查电池。
 
+    原来 _last_poll_at 初值是 -inf，第一帧 now - (-inf) 必然超阈值 → 一打开串口就先发一条
+    GET_DATA。固件那边表现为"上电瞬间多收一条命令"，配合终端回显很唬人。
+    """
+    link, fake = make_link(defer_first_battery_poll=True)
+    link.update(0.0)
+    assert "GET_DATA" not in sent_letters(fake)
+    link.update(1.9)
+    assert "GET_DATA" not in sent_letters(fake)
+    link.update(2.0)
+    assert "GET_DATA" in sent_letters(fake)
+
+
+# ---------------------------- 终端回显 ----------------------------
+
+
+def test_echo_prints_sent_command(capsys, monkeypatch):
+    """每条真正下发的指令都要在终端露出来，且带中文含义。"""
+    import hardware.serial_link as sl
+    monkeypatch.setattr(sl, "ECHO_COMMANDS", True)
+    link, _ = make_link(trace_commands=True)
+    link.set_intent("左转", now=1.0)
+    out = capsys.readouterr().out
+    assert "L 左转" in out
+    assert "→" in out
+
+
+def test_echo_marks_simulated_mode(capsys, monkeypatch):
+    """模拟模式用 · 标记，绝不能显示成写失败（✗），否则会让人以为串口坏了。"""
+    import hardware.serial_link as sl
+    monkeypatch.setattr(sl, "ECHO_COMMANDS", True)
+    link = WheelchairLink(None, trace_commands=True)
+    link.open()
+    link.set_intent("前进", now=1.0)
+    out = capsys.readouterr().out
+    assert "· F 前进" in out
+    assert "✗" not in out
+
+
+def test_heartbeat_echo_muted_by_default(capsys, monkeypatch):
+    """心跳默认不进终端，否则每秒一条会把真正的方向变化淹掉。"""
+    import hardware.serial_link as sl
+    monkeypatch.setattr(sl, "ECHO_COMMANDS", True)
+    monkeypatch.setattr(sl, "ECHO_HEARTBEAT", False)
+    link, _ = make_link(trace_commands=True, defer_first_battery_poll=True)
+    link.set_intent("前进", now=0.0)
+    capsys.readouterr()
+    link.update(1.05)                          # 触发心跳
+    assert "↻" not in capsys.readouterr().out
+
+
+# ---------------------------- 电池回报与低电锁 ----------------------------
 
 def test_battery_reply_is_parsed():
     link, _ = make_link(rx=b"BATTERY:87,218\n")

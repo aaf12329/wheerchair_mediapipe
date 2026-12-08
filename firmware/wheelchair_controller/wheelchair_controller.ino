@@ -38,11 +38,16 @@ const int BATTERY_PIN = A0;
 const int FULL_SPEED = 70;   // PWM 0-255 满速（标定值，勿随意改）
 const int HALF_SPEED = 35;   // PWM 0-255 半速
 const int TURN_SPEED = 35;   // PWM 0-255 转向速度
-const unsigned long ACCEL_TIME = 5000;       // 加速/减速全程 5 秒（原注释写 3 秒是错的）
+// 【修订 2026-12-01】加减速拆成两个时间。原来统一 5000ms：
+//   ① 刹车要 5 秒，轮椅根本等不了；② 它和 TURN_CHANGE_TIMEOUT 相等，
+//   "等停稳"经常在最后一刻超时，转向请求被直接丢弃（表现为"按了没反应"）。
+//   加速保留 600ms 平滑电流冲击；减速压到 300ms，兼顾"先停稳再换向"与响应速度。
+const unsigned long ACCEL_TIME = 600;        // 加速斜坡
+const unsigned long DECEL_TIME = 300;        // 减速/刹车斜坡（必须明显短于超时值）
 const float STOP_THRESHOLD = 1.0;            // |speed| 低于它视为已停稳（0-255 刻度）
 const unsigned long CMD_TIMEOUT = 3000;      // 3 秒收不到指令 → 急停（失联保护）
-const unsigned long DIR_CHANGE_TIMEOUT = 7000;  // 换向等待停稳的超时
-const unsigned long TURN_CHANGE_TIMEOUT = 5000; // 转向等待停稳的超时
+const unsigned long DIR_CHANGE_TIMEOUT = 1500;  // 换向等待停稳的超时（≈5 倍减速时间余量）
+const unsigned long TURN_CHANGE_TIMEOUT = 1500; // 转向等待停稳的超时
 const unsigned long LOW_BATT_REPEAT_MS = 5000;  // 低电告警的重复间隔
 
 // 电池参数（0-25V 电压传感器模块，内部 1:5 分压）
@@ -91,6 +96,7 @@ unsigned long directionChangeStart = 0;
 
 // 转向请求状态（等停稳后执行）
 bool pendingTurnChange = false;
+char pendingCommand = 'S';
 char pendingTurnType = ' '; // 'L' 或 'R'
 unsigned long turnChangeStart = 0;
 
@@ -100,6 +106,7 @@ void updateMotor(Motor* m);
 float easeMotor(float t);
 void applyMotorState(Motor* m);
 void setMotorTarget(Motor* m, int target, bool dirA, bool dirB);
+void hardStop(Motor* m);                     // 【修订 2026-12-01】立即断输出停机
 void stopAll();
 bool needDirectionChange(bool newDirA, bool newDirB);
 void handleDirectionChange(bool newDirA, bool newDirB);
@@ -162,7 +169,6 @@ void loop() {
         buffer[len] = '\0';
         len = 0;
         processCommand(buffer);
-        lastCmdTime = millis();
       }
       continue;                     // 连续换行/空行在这里被自然过滤
     }
@@ -175,7 +181,6 @@ void loop() {
     buffer[len] = '\0';
     len = 0;
     processCommand(buffer);
-    lastCmdTime = millis();
   }
 
   // 检查指令超时
@@ -200,7 +205,10 @@ void updateMotors() {
 void updateMotor(Motor* m) {
   if (m->currentSpeed == m->targetSpeed) return;
 
-  float progress = (float)(millis() - m->accelStartTime) / ACCEL_TIME;
+  // 【修订 2026-12-01】减速用 DECEL_TIME，加速用 ACCEL_TIME。
+  // 原版统一按 ACCEL_TIME=5000ms 算，刹车要 5 秒，换向/转向全部卡死。
+  unsigned long rampTime = (abs(m->targetSpeed) < abs(m->currentSpeed)) ? DECEL_TIME : ACCEL_TIME;
+  float progress = (float)(millis() - m->accelStartTime) / (float)rampTime;
   progress = constrain(progress, 0, 1);
 
   float newSpeed = m->targetSpeed > m->currentSpeed ?
@@ -235,8 +243,10 @@ void applyMotorState(Motor* m) {
 
 // ========== 运动控制函数 ==========
 void stopMotors() {
-  setMotorTarget(&m1, 0, m1.dirA, m1.dirB);
-  setMotorTarget(&m2, 0, m2.dirA, m2.dirB);
+  // 【修订 2026-12-01】停车改为立即断输出，不再走减速斜坡。
+  // 这条路径承接：S/0 指令、3 秒失联超时、低电强制停车——都是安全动作，
+  // 不能滑行。原来走斜坡意味着"失联后还要转 5 秒才停"，是安全隐患。
+  stopAll();
   lastCommand = 'S';
   Serial.println("Stopped");
 }
@@ -295,8 +305,9 @@ void mixSpeedRightHalf() {
 
 // ========== 方向切换处理 ==========
 bool needDirectionChange(bool newDirA, bool newDirB) {
-  // 当前停止状态时不要求方向切换
-  if (m1.targetSpeed == 0 && m2.targetSpeed == 0) {
+  // 目标为零时仍可能在减速，等实际停稳后才能换向。
+  if (m1.targetSpeed == 0 && m2.targetSpeed == 0 &&
+      abs(m1.currentSpeed) < STOP_THRESHOLD && abs(m2.currentSpeed) < STOP_THRESHOLD) {
     return false;
   }
   return (m1.dirA != newDirA || m1.dirB != newDirB) ||
@@ -346,7 +357,12 @@ void handleTurnRequest(char type) {
   // 当前在运动且转向会造成至少一个电机方向翻转 → 必须先停稳
   // （转向指令本身就要一正一反两个方向，运动中直接翻转 = 瞬间换向，大电流冲击）
   bool moving = (m1.targetSpeed != 0 || m2.targetSpeed != 0);
-  if (moving) {
+  // 【修订 2026-12-01】原来只看 targetSpeed。若正处于"减速到 0 但还没停住"
+  // 的中间态（target=0、current 仍高），会走进 else 分支瞬间翻转方向。
+  // 现在只要轮子还在转，就一律排队等停稳后再转。
+  bool stillSpinning = (abs(m1.currentSpeed) >= STOP_THRESHOLD ||
+                        abs(m2.currentSpeed) >= STOP_THRESHOLD);
+  if (moving || stillSpinning) {
     // 设置减速停止
     setMotorTarget(&m1, 0, m1.dirA, m1.dirB);
     setMotorTarget(&m2, 0, m2.dirA, m2.dirB);
@@ -399,20 +415,25 @@ void setMotorTarget(Motor* m, int target, bool dirA, bool dirB) {
 }
 
 void stopAll() {
-  setMotorTarget(&m1, 0, LOW, LOW);
-  setMotorTarget(&m2, 0, LOW, LOW);
-  applyMotorState(&m1);
-  applyMotorState(&m2);
+  pendingDirectionChange = false;
+  pendingTurnChange = false;
+  hardStop(&m1);
+  hardStop(&m2);
+}
+
+// 【修订 2026-12-01】立即停机：目标与当前速度同时清零并马上写 PWM，
+// 不经过 updateMotor() 的斜坡。用于 S/0、失联超时、低电锁停等安全路径。
+void hardStop(Motor* m) {
+  m->targetSpeed = 0;
+  m->currentSpeed = 0;
+  m->dirA = LOW;
+  m->dirB = LOW;
+  m->accelStartTime = millis();
+  applyMotorState(m);
 }
 
 void checkCommandTimeout() {
-  // 如果有待处理的切换，不触发超时停止
-  if (pendingDirectionChange || pendingTurnChange) {
-    lastCmdTime = millis(); // 重置超时计时器
-    return;
-  }
-
-  if (lastCommand == 'S' || lastCommand == '0') return;
+  if (lastCommand == 'S' && !pendingDirectionChange && !pendingTurnChange) return;
 
   unsigned long currentTime = millis();
 
@@ -441,6 +462,7 @@ void checkBatteryStatus() {
   //   临界电压附近同样会横跳——两种毛病都堵上了）
   if (!isBatteryLow && batteryVoltage <= LOCKOUT_VOLTAGE) {
     isBatteryLow = true;
+    stopMotors();
   } else if (isBatteryLow && batteryVoltage >= UNLOCK_VOLTAGE) {
     isBatteryLow = false;
     lowBatteryAnnounced = false;   // 解锁后允许下一次落锁再提示
@@ -475,51 +497,48 @@ void sendSensorData() {
 // ========== 命令处理函数 ==========
 // 【P0-5】参数从 String 改为 const char*（配合 char 缓冲，堆上零分配）
 void processCommand(const char* cmd) {
-  // 低电量时只允许停止命令
-  bool isStopCmd = (strcmp(cmd, "S") == 0 || strcmp(cmd, "0") == 0);
-  if (isBatteryLow && !isStopCmd) {
+  if (strcmp(cmd, "GET_DATA") == 0) {
+    // 电量查询不影响等待中的换向，也不延长运动心跳。
+    sendSensorData();
+    return;
+  }
+
+  if (cmd[0] == '\0' || cmd[1] != '\0') {
+    Serial.print("Unknown command: ");
+    Serial.println(cmd);
+    return;
+  }
+  char command = cmd[0];
+  if (command == 'S' || command == '0') {
+    stopMotors();
+    return;
+  }
+  if (command == '1') command = 'F';
+  if (command == '2') command = 'B';
+  if (strchr("FBLR34", command) == NULL) {
+    Serial.print("Unknown command: ");
+    Serial.println(cmd);
+    return;
+  }
+  if (isBatteryLow) {
     Serial.println("Low battery, only stop command allowed");
     return;
   }
 
-  // 新命令到来时清除待处理的切换请求
+  lastCmdTime = millis();
+  const char requested = (pendingDirectionChange || pendingTurnChange) ? pendingCommand : lastCommand;
+  if (command == requested) return;  // 心跳只刷新计时，不重复启动减速或加速。
+
   pendingDirectionChange = false;
   pendingTurnChange = false;
-
-  // 处理停止命令
-  if (isStopCmd) {
-    stopMotors();
-  }
-  // 处理前进命令
-  else if (strcmp(cmd, "1") == 0 || strcmp(cmd, "F") == 0) {
-    moveForward();
-  }
-  // 处理后退命令
-  else if (strcmp(cmd, "2") == 0 || strcmp(cmd, "B") == 0) {
-    moveBackward();
-  }
-  // 处理混合速度
-  else if (strcmp(cmd, "3") == 0) {
-    mixSpeedLeftHalf();
-  }
-  else if (strcmp(cmd, "4") == 0) {
-    mixSpeedRightHalf();
-  }
-  // 处理转向命令：【P0-4】任何运动状态中都先停稳再转（原来只有后退中才保护）；
-  // 【P2-9】L/R 共用 handleTurnRequest()
-  else if (strcmp(cmd, "L") == 0) {
-    handleTurnRequest('L');
-  }
-  else if (strcmp(cmd, "R") == 0) {
-    handleTurnRequest('R');
-  }
-  // 处理数据请求
-  else if (strcmp(cmd, "GET_DATA") == 0) {
-    sendSensorData();
-  }
-  else {
-    Serial.print("Unknown command: ");
-    Serial.println(cmd);
+  pendingCommand = command;
+  switch (command) {
+    case 'F': moveForward(); break;
+    case 'B': moveBackward(); break;
+    case '3': mixSpeedLeftHalf(); break;
+    case '4': mixSpeedRightHalf(); break;
+    case 'L':
+    case 'R': handleTurnRequest(command); break;
   }
 }
 

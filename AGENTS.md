@@ -12,7 +12,7 @@
 ## 项目约定
 
 - 开工先用 `git status --short --branch` 核对分支和工作区，再查看当前分支实际包含的文件。原项目的分支与归档记录见[项目文档](docs/PROJECT.md)。
-- `main` 是本仓库基线，`chen/main` 是从该基线建立的 Chen 开发主线。本仓库的分支以根目录 README 和 Git 引用为准。
+- `main` 是集成分支，`feature_chen` 和 `feature_huang` 是开发分支。本仓库的分支以根目录 README 和 Git 引用为准。
 - 保留已有改动。需要提交时按路径暂存本次文件，推送由仓库所有者执行，子代理由使用者授权。
 - 运行演示和测试时使用默认屏幕模拟。修改 Python 行为后，按根目录 README 执行相关离线测试。
 - 凭据、虚拟环境、录像与截图留在本地。项目使用的 `.task` 模型和 `models/gesture_best.onnx` 随仓库版本管理。

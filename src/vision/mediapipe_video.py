@@ -14,7 +14,12 @@ import mediapipe as mp
 _active_detectors = []
 
 
-def create_face_landmarker(model_path: Path):
+def create_face_landmarker(
+    model_path: Path,
+    *,
+    min_face_detection_confidence: float = 0.5,
+    min_tracking_confidence: float = 0.5,
+):
     """用项目统一的 VIDEO 参数加载单人脸识别器。"""
     if not model_path.exists():
         raise FileNotFoundError(f"缺少模型文件：{model_path}")
@@ -23,8 +28,8 @@ def create_face_landmarker(model_path: Path):
         base_options=mp.tasks.BaseOptions(model_asset_path=str(model_path)),
         running_mode=vision.RunningMode.VIDEO,
         num_faces=1,
-        min_face_detection_confidence=0.5,
-        min_tracking_confidence=0.5,
+        min_face_detection_confidence=min_face_detection_confidence,
+        min_tracking_confidence=min_tracking_confidence,
     )
     detector = vision.FaceLandmarker.create_from_options(options)
     _active_detectors.append(detector)
